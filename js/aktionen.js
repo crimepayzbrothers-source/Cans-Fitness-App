@@ -10,7 +10,7 @@ document.addEventListener("click",e=>{
  case"add":addSheet(d.m);break;
  case"voiceNow":addSheet(defaultMeal(),"voice");voiceStart();break;
  case"scanNow":addSheet(defaultMeal(),"scan");startLiveScan();break;
- case"tab":stopLiveScan();voiceStop();if(SH.tab!==d.t&&(SH.tab==="voice"||d.t==="voice"))SH.ai=null;SH.tab=d.t;document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x.dataset.t===d.t));renderTab();break;
+ case"tab":stopLiveScan();voiceStop(false);if(SH.tab!==d.t&&(SH.tab==="voice"||d.t==="voice"))SH.ai=null;SH.tab=d.t;document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x.dataset.t===d.t));renderTab();break;
  case"pickCam":stopLiveScan();$("#camIn").click();break;
  case"photoNow":{addSheet(defaultMeal(),"photo");const c=aiCfg();let mode="";try{mode=localStorage.getItem("et-ai-mode")||""}catch(e){}
   if(mode==="chatgpt"||!(c&&c.key)){SH.bridge=true;renderTab()}$("#aiCamIn").click();break}
@@ -18,6 +18,8 @@ document.addEventListener("click",e=>{
  case"aiGal":$("#aiGalIn").click();break;
  case"aiRetry":SH.ai=null;renderTab();break;
  case"vMic":voiceStart();break;
+ case"vDone":voiceStop(true);break;
+ case"vCancel":voiceStop(false);break;
  case"vGo":voiceGo();break;
  case"vReset":SH.ai=null;SH.vText="";SH.vBridge=false;renderTab();setTimeout(()=>{const t=$("#vIn");if(t)t.focus()},50);break;
  case"vAiRest":voiceAi((SH.ai&&SH.ai.unknown||[]).join(", "),false);break;

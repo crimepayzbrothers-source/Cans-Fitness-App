@@ -3,7 +3,7 @@
 /* ---------- sheet ---------- */
 let SH=null;
 function openSheet(html,ctx){SH=ctx||{};$("#sheet").innerHTML=`<div class="grab"></div>`+html;$("#sheetwrap").hidden=false;document.body.style.overflow="hidden"}
-function closeSheet(){voiceStop();stopLiveScan();if(window.Figure)Figure.stop();stop3d();clearVideo();$("#sheetwrap").hidden=true;$("#sheet").innerHTML="";SH=null;document.body.style.overflow=""}
+function closeSheet(){voiceStop(false);stopLiveScan();if(window.Figure)Figure.stop();stop3d();clearVideo();$("#sheetwrap").hidden=true;$("#sheet").innerHTML="";SH=null;document.body.style.overflow=""}
 $("#sheetwrap").addEventListener("click",e=>{if(e.target.id==="sheetwrap")closeSheet()});
 const sheetHd=t=>`<div class="sheethd"><h2 class="grow">${t}</h2><button class="iconbtn" data-act="close" aria-label="Schließen">✕</button></div>`;
 
@@ -206,21 +206,44 @@ function voiceTab(){
   <div class="row"><button class="btn ghost grow" data-act="vReset">Neu diktieren</button>${R.items.length&&cfg&&cfg.key&&!U.length?`<button class="btn ghost grow" data-act="vAiAll">Mit KI genauer</button>`:""}</div>
   <div class="small muted">${R.items.some(it=>it.src==="voice")?"Richtwerte aus der App-Liste mit üblichen Portionsgrößen. ":""}Prüf die Mengen vor dem Eintragen; „groß“ und „klein“ im Satz werden berücksichtigt.</div></div>`}
  return`<div class="stack">
-  <button class="micbtn ${VREC?"on":""}" data-act="vMic" aria-label="${VREC?"Zuhören beenden":"Spracheingabe starten"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>${VREC?"Ich höre zu … tippen zum Beenden":"Tippen und sprechen"}</span></button>
+  <button class="micbtn ${VS?"on":""}" data-act="vMic" aria-label="${VS?"Fertig, auswerten":"Spracheingabe starten"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="vHear">${VS?"Ich höre zu … sag alles nacheinander.":"Tippen und alles nacheinander aufzählen"}</span></button>
+  ${VS?`<div class="row"><button class="btn primary grow" data-act="vDone">Fertig</button><button class="btn ghost grow" data-act="vCancel">Abbrechen</button></div><div class="small muted">Pausen sind erlaubt. Nach etwa ${VSILENCE/1000} Sekunden Stille wird automatisch ausgewertet.</div>`:""}
   <textarea id="vIn" placeholder="z. B. „einen halben Apfel und eine halbe Salami-Pizza“" aria-label="Was hast du gegessen?">${esc(SH.vText||"")}</textarea>
   <button class="btn primary block" data-act="vGo">Auswerten</button>
   <div class="small muted">${SR?"Die Spracherkennung deines Browsers wandelt Sprache in Text um (bei Chrome über Google). ":"Dein Browser hat keine eingebaute Spracherkennung: tippe ins Feld und nutze das Mikrofon deiner Tastatur. "}Mengen wie „halbe“, „zwei Scheiben“, „200 g“, „ein Glas“, „groß“ werden verstanden. Die Auswertung läuft auf dem Gerät, ohne KI.</div></div>`;
 }
-function voiceStop(){if(VREC){try{VREC.stop()}catch(e){}}}
+/* Fortlaufendes Zuhören: mehrere Speisen nacheinander aufzählen, auch mit Pausen dazwischen.
+   Beendet wird durch Tipp auf „Fertig“ oder nach VSILENCE ms ohne neue Wörter. Beendet der Browser die Erkennung
+   von sich aus (Android-Chrome tut das nach Pausen), startet sie unbemerkt neu und hängt den Text an. */
+const VSILENCE=8000;
+let VS=null; // {base, done:[Text je beendeter Sitzung], cur, interim, want, timer}
+/* Ergebnisse einer Sitzung zusammenfügen. Android-Chrome liefert teils jedes Ergebnis als Fortschreibung des vorigen
+   ("einen halben Apfel", "einen halben Apfel und eine Pizza"): dann ersetzen statt doppelt anhängen. */
+function joinResults(results){let out="";for(let i=0;i<results.length;i++){if(!results[i].isFinal)continue;const x=results[i][0].transcript.trim();if(!x)continue;
+ const o=out.toLowerCase(),n=x.toLowerCase();if(o&&n.startsWith(o))out=x;else if(o&&o.endsWith(n))continue;else out=out?out+" "+x:x}return out}
+function voiceText(){if(!VS)return"";return[VS.base,...VS.done,VS.cur,VS.interim].map(x=>(x||"").trim()).filter(Boolean).join(", ").replace(/\s+/g," ")}
+function voiceShow(){const ta=$("#vIn");if(ta)ta.value=voiceText();const h=$("#vHear");if(h)h.textContent=VS&&(VS.cur||VS.interim||VS.done.length)?"Weiter aufzählen oder auf Fertig tippen.":"Ich höre zu … sag alles nacheinander."}
+function voiceArm(){if(!VS)return;clearTimeout(VS.timer);VS.timer=setTimeout(()=>voiceStop(true),VSILENCE)}
+function voiceStop(evaluate){if(!VS){return}const st=VS;st.want=false;clearTimeout(st.timer);if(st.cur){st.done.push(st.cur);st.cur=""}st.interim="";st.evaluate=evaluate!==false;
+ if(VREC){const r=VREC;try{r.stop()}catch(e){}setTimeout(()=>{if(VS===st&&VREC===r){r.onend=null;voiceFinish()}},1500)}else voiceFinish()}
+function voiceFinish(){const st=VS;VS=null;VREC=null;if(!SH||SH.tab!=="voice")return;
+ const txt=[st.base,...st.done].map(x=>(x||"").trim()).filter(Boolean).join(", ");SH.vText=txt;
+ if(st.evaluate&&st.done.some(x=>x.trim()))voiceGo();else renderTab()}
+function voiceSession(){
+ const r=new SR();r.lang="de-DE";r.interimResults=true;r.continuous=true;r.maxAlternatives=1;VREC=r;
+ r.onresult=e=>{if(!VS)return;let interim="";for(let i=e.resultIndex;i<e.results.length;i++)if(!e.results[i].isFinal)interim+=e.results[i][0].transcript;
+  VS.cur=joinResults(e.results);VS.interim=interim.trim();voiceShow();voiceArm()};
+ r.onerror=e=>{if(!VS)return;if(e.error==="no-speech"||e.error==="aborted")return; // Stille: weiter, der Stille-Timer beendet
+  const m={"not-allowed":"Mikrofon nicht erlaubt. Erlaube den Zugriff in den Browser-Einstellungen.","service-not-allowed":"Spracherkennung ist hier nicht erlaubt. Nutze das Mikrofon deiner Tastatur.","network":"Für die Spracherkennung braucht der Browser Internet. Nutze sonst das Mikrofon der Tastatur.","audio-capture":"Kein Mikrofon gefunden."}[e.error];
+  if(m)toast(m);VS.want=false;VS.evaluate=VS.done.length>0||!!VS.cur};
+ r.onend=()=>{if(!VS){VREC=null;return}if(VS.cur){VS.done.push(VS.cur);VS.cur=""}VS.interim="";
+  if(VS.want&&VS.restarts++<40){try{voiceSession();VREC.start();return}catch(e){}}voiceFinish()};
+}
 function voiceStart(){
  if(!SR){toast("Keine Spracherkennung im Browser – nutze das Mikrofon deiner Tastatur.");const t=$("#vIn");if(t)t.focus();return}
- if(VREC){voiceStop();return}
- const t=$("#vIn");const base=t&&t.value.trim()?t.value.trim()+", ":"";let finalTxt="";
- const r=new SR();r.lang="de-DE";r.interimResults=true;r.continuous=false;r.maxAlternatives=1;VREC=r;
- r.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i][0].transcript;if(e.results[i].isFinal)finalTxt+=x;else interim+=x}const ta=$("#vIn");if(ta)ta.value=base+finalTxt+interim};
- r.onerror=e=>{VREC=null;const m={"not-allowed":"Mikrofon nicht erlaubt. Erlaube den Zugriff in den Browser-Einstellungen.","service-not-allowed":"Spracherkennung ist hier nicht erlaubt. Nutze das Mikrofon deiner Tastatur.","no-speech":"Nichts gehört. Tippe noch einmal und sprich.","network":"Für die Spracherkennung braucht der Browser Internet. Nutze sonst das Mikrofon der Tastatur.","audio-capture":"Kein Mikrofon gefunden."}[e.error];if(m)toast(m);if(SH&&SH.tab==="voice")renderTab()};
- r.onend=()=>{VREC=null;if(!SH||SH.tab!=="voice")return;const ta=$("#vIn");SH.vText=ta?ta.value.trim():"";if(finalTxt.trim())voiceGo();else renderTab()};
- try{r.start();renderTab()}catch(e){VREC=null;toast("Spracherkennung konnte nicht starten.")}
+ if(VS){voiceStop(true);return}
+ const t=$("#vIn");VS={base:t?t.value.trim():"",done:[],cur:"",interim:"",want:true,evaluate:true,restarts:0,timer:null};
+ try{voiceSession();VREC.start();renderTab();voiceShow();voiceArm()}catch(e){VS=null;VREC=null;toast("Spracherkennung konnte nicht starten.")}
 }
 function voiceGo(){
  const ta=$("#vIn");if(ta)SH.vText=ta.value.trim();const txt=SH.vText||"";if(!txt){toast("Sag oder tippe zuerst, was du gegessen hast.");return}
