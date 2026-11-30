@@ -9,13 +9,23 @@ document.addEventListener("click",e=>{
  case"day":UI.date=shiftDate(UI.date,+d.n);render();break;
  case"add":addSheet(d.m);break;
  case"scanNow":addSheet(defaultMeal(),"scan");startLiveScan();break;
- case"tab":stopLiveScan();SH.tab=d.t;document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x.dataset.t===d.t));renderTab();break;
+ case"tab":stopLiveScan();voiceStop();if(SH.tab!==d.t&&(SH.tab==="voice"||d.t==="voice"))SH.ai=null;SH.tab=d.t;document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x.dataset.t===d.t));renderTab();break;
  case"pickCam":stopLiveScan();$("#camIn").click();break;
  case"photoNow":{addSheet(defaultMeal(),"photo");const c=aiCfg();let mode="";try{mode=localStorage.getItem("et-ai-mode")||""}catch(e){}
   if(mode==="chatgpt"||!(c&&c.key)){SH.bridge=true;renderTab()}$("#aiCamIn").click();break}
  case"aiCam":$("#aiCamIn").click();break;
  case"aiGal":$("#aiGalIn").click();break;
  case"aiRetry":SH.ai=null;renderTab();break;
+ case"vMic":voiceStart();break;
+ case"vGo":voiceGo();break;
+ case"vReset":SH.ai=null;SH.vText="";SH.vBridge=false;renderTab();setTimeout(()=>{const t=$("#vIn");if(t)t.focus()},50);break;
+ case"vAiRest":voiceAi((SH.ai&&SH.ai.unknown||[]).join(", "),false);break;
+ case"vAiAll":voiceAi(SH.vText||"",true);break;
+ case"vBridge":SH.vBridge=true;SH.ai=null;renderTab();break;
+ case"vBack":SH.vBridge=false;voiceGo();break;
+ case"vChatSend":{const txt=AI.promptChatText(SH.vText||"");try{navigator.clipboard&&navigator.clipboard.writeText(txt).catch(()=>{})}catch(e){}
+  const st=$("#brStat");if(st)st.innerHTML='<div class="status">Master-Prompt kopiert. In ChatGPT einfügen und senden, dann den Datenblock kopieren und hier bei Schritt 2 einfügen.</div>';
+  window.open("https://chatgpt.com/","_blank","noopener");break}
  case"aiBridge":SH.bridge=true;SH.ai=null;SH.aiSetup=false;try{localStorage.setItem("et-ai-mode","chatgpt")}catch(e){}renderTab();break;
  case"brBack":SH.bridge=false;try{localStorage.removeItem("et-ai-mode")}catch(e){}renderTab();break;
  case"brSend":{const h=$("#aiHint");SH.aiHint=h?h.value.trim():"";const txt=AI.promptChat(SH.aiHint);
@@ -41,9 +51,9 @@ document.addEventListener("click",e=>{
    .catch(e=>{b.disabled=false;if(e.code==="busy"){clearInterval(aiTick);setAiCfg(cfg);SH.aiSetup=false;SH.aiKeyDraft="";renderTab();toast("Schlüssel gespeichert. Der Anbieter ist gerade ausgelastet, versuch das Foto gleich.");return}aiStat(esc(e.message||"Test fehlgeschlagen.")+` <button class="linkbtn" data-act="aiSaveForce">Trotzdem speichern</button>`,true)});
   break}
  case"aiAdd":{const R=SH.ai&&SH.ai.result;if(!R)break;const meal=($("#mealSel")||{}).value||SH.meal;const day=ensureDay(UI.date);let n=0;
-  R.items.filter(it=>it.on&&it.grams>0).forEach(it=>{day.meals[meal].push({pid:"ai:"+uid(),name:it.name,g:it.grams,kcal:it.kcal,p:it.p,c:it.c,f:it.f,src:"ai"});n++});
+  R.items.filter(it=>it.on&&it.grams>0).forEach(it=>{day.meals[meal].push({pid:"ai:"+uid(),name:it.name,g:it.grams,kcal:it.kcal,p:it.p,c:it.c,f:it.f,src:it.src==="voice"?"voice":"ai"});n++});
   if(!n){toast("Nichts ausgewählt.");break}
-  persist("days/"+UI.date);closeSheet();render();toast(`${n} ${n===1?"Eintrag":"Einträge"} aus dem Foto hinzugefügt`);break}
+  const from=SH.tab==="voice"?"aus deiner Beschreibung":"aus dem Foto";persist("days/"+UI.date);closeSheet();render();toast(`${n} ${n===1?"Eintrag":"Einträge"} ${from} hinzugefügt`);break}
  case"liveScan":startLiveScan();break;
  case"stopLive":stopLiveScan();scanStat("");break;
  case"offSearch":offSearch(($("#q")||{}).value||"");break;

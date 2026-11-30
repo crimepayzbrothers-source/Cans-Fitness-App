@@ -134,6 +134,36 @@ async function ask(cfg, text, imageB64, fetchImpl, timeoutMs) {
   } finally { clearTimeout(timer); }
 }
 
+/* Gesprochene oder getippte Beschreibung statt Foto (z. B. "einen halben Apfel und eine halbe Salami-Pizza") */
+const TEXT_RULES = `1. Zerlege die Beschreibung in einzelne Lebensmittel oder Gerichte. Übernimm Mengenangaben genau ("halbe" = 50 %, "zwei Scheiben", "200 g", "ein Glas").
+2. Ohne Grammangabe: nimm übliche Portionsgrößen in Deutschland (z. B. Apfel mittel 170 g, ganze Tiefkühl-Pizza 350–400 g, Brötchen 55 g, Glas 200 ml, Teller Nudeln 300 g).
+3. Verwende typische deutsche Nährwerte pro 100 g für die verzehrfertige Form (z. B. Bundeslebensmittelschlüssel, übliche Herstellerangaben). Denke an Öl, Butter und Soßen, wenn das Gericht sie üblicherweise enthält.`;
+function promptText(desc) {
+  return `Du bist Ernährungsexperte. Schätze die Nährwerte dieser Mahlzeit-Beschreibung (diktiert, kann Tippfehler enthalten):
+"${desc}"
+${TEXT_RULES}
+Antworte NUR mit JSON in genau diesem Format, ohne weiteren Text:
+{"items":[{"name":"Apfel","grams":85,"kcal_100g":52,"protein_100g":0.3,"carbs_100g":12,"fat_100g":0.2,"confidence":"hoch"}],"notes":"kurzer Hinweis auf Unsicherheiten, max. 1 Satz"}
+"grams" ist die gegessene Menge. "confidence" ist "hoch", "mittel" oder "niedrig". Namen auf Deutsch. Wenn kein Lebensmittel erkennbar ist: {"items":[],"notes":"Kein Lebensmittel erkannt."}`;
+}
+/* Master-Prompt für die ChatGPT-App: Tabelle zum Lesen + Datenblock zum Kopieren in die App */
+function promptChatText(desc) {
+  return `Schätze die Kalorien und Makros dieser Mahlzeit für mein Ernährungstagebuch:
+"${desc}"
+${TEXT_RULES}
+Antworte in genau zwei Teilen:
+TEIL 1: Eine übersichtliche Tabelle mit den Spalten Lebensmittel | Menge (g) | kcal | Eiweiß (g) | Kohlenhydrate (g) | Fett (g), Werte für die gegessene Menge, letzte Zeile = Summe. Danach ein Satz zu Unsicherheiten.
+TEIL 2: Ein Codeblock mit der Sprache json (damit ich ihn kopieren kann), exakt in diesem Format, Nährwerte PRO 100 g:
+\`\`\`json
+{"items":[{"name":"Apfel","grams":85,"kcal_100g":52,"protein_100g":0.3,"carbs_100g":12,"fat_100g":0.2,"confidence":"hoch"}],"notes":"kurzer Hinweis"}
+\`\`\`
+"confidence" ist "hoch", "mittel" oder "niedrig". Kein weiterer Text nach dem Codeblock.`;
+}
+async function analyzeText(cfg, desc, fetchImpl) {
+  const text = await ask(cfg, promptText(desc), null, fetchImpl, 45000);
+  return normalize(extractJSON(text));
+}
+
 async function analyzeMeal(cfg, imageB64, hint, fetchImpl) {
   const text = await ask(cfg, prompt(hint), imageB64, fetchImpl, 90000);
   return normalize(extractJSON(text));
@@ -144,6 +174,6 @@ async function testConnection(cfg, fetchImpl) {
   return true;
 }
 
-const API = {PROVIDERS, prompt, promptChat, extractJSON, normalize, ask, analyzeMeal, testConnection};
+const API = {PROVIDERS, prompt, promptChat, promptText, promptChatText, extractJSON, normalize, ask, analyzeMeal, analyzeText, testConnection};
 if (typeof module !== "undefined" && module.exports) module.exports = API; else root.AI = API;
 })(typeof window !== "undefined" ? window : this);

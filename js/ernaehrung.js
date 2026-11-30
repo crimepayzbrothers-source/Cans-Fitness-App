@@ -3,7 +3,7 @@
 /* ---------- sheet ---------- */
 let SH=null;
 function openSheet(html,ctx){SH=ctx||{};$("#sheet").innerHTML=`<div class="grab"></div>`+html;$("#sheetwrap").hidden=false;document.body.style.overflow="hidden"}
-function closeSheet(){stopLiveScan();if(window.Figure)Figure.stop();stop3d();clearVideo();$("#sheetwrap").hidden=true;$("#sheet").innerHTML="";SH=null;document.body.style.overflow=""}
+function closeSheet(){voiceStop();stopLiveScan();if(window.Figure)Figure.stop();stop3d();clearVideo();$("#sheetwrap").hidden=true;$("#sheet").innerHTML="";SH=null;document.body.style.overflow=""}
 $("#sheetwrap").addEventListener("click",e=>{if(e.target.id==="sheetwrap")closeSheet()});
 const sheetHd=t=>`<div class="sheethd"><h2 class="grow">${t}</h2><button class="iconbtn" data-act="close" aria-label="Schließen">✕</button></div>`;
 
@@ -13,7 +13,7 @@ function addSheet(meal,tab){
  SH={meal,tab:tab||"search"};
  const mealSel=`<select id="mealSel" aria-label="Mahlzeit">${MEALS.map(m=>`<option value="${m.id}" ${m.id===meal?"selected":""}>${m.n}</option>`).join("")}</select>`;
  openSheet(`${sheetHd("Hinzufügen")}<div class="stack">${mealSel}
- <div class="seg" role="tablist"><button class="${SH.tab==="search"?"on":""}" data-act="tab" data-t="search">Suchen</button><button class="${SH.tab==="scan"?"on":""}" data-act="tab" data-t="scan">Scannen</button><button class="${SH.tab==="photo"?"on":""}" data-act="tab" data-t="photo">Foto</button><button class="${SH.tab==="new"?"on":""}" data-act="tab" data-t="new">Neu</button></div>
+ <div class="seg" role="tablist"><button class="${SH.tab==="search"?"on":""}" data-act="tab" data-t="search">Suchen</button><button class="${SH.tab==="voice"?"on":""}" data-act="tab" data-t="voice">Sprechen</button><button class="${SH.tab==="scan"?"on":""}" data-act="tab" data-t="scan">Scannen</button><button class="${SH.tab==="photo"?"on":""}" data-act="tab" data-t="photo">Foto</button><button class="${SH.tab==="new"?"on":""}" data-act="tab" data-t="new">Neu</button></div>
  <div id="tabBody"></div></div>`,SH);
  renderTab();
 }
@@ -24,6 +24,7 @@ function renderTab(prefill){
   <div class="scanbox" id="scanStart">${scanIconBig()}<div><b>Barcode scannen</b><div class="small muted">Halte den Barcode in den Rahmen. Die Nährwerte kommen von Open Food Facts.</div></div><button class="btn primary" data-act="liveScan">Kamera starten</button><button class="btn sm ghost" data-act="pickCam">Stattdessen Foto aufnehmen</button></div>
   <div class="row"><input type="text" inputmode="numeric" id="codeIn" placeholder="Barcode eintippen" aria-label="Barcode eintippen"><button class="btn" data-act="codeGo">Suchen</button></div><div id="scanStat"></div>`}
  else if(SH.tab==="photo"){b.innerHTML=photoTab();if(SH.ai&&SH.ai.result)updAiTot()}
+ else if(SH.tab==="voice"){b.innerHTML=voiceTab();if(SH.ai&&SH.ai.result)updAiTot()}
  else{b.innerHTML=productForm(prefill||{})}
 }
 function renderSearch(q){const r=$("#res");if(!r)return;q=q.trim().toLowerCase();
@@ -164,13 +165,82 @@ async function brSetPhoto(f){
 function brParse(t){
  t=(t||"").trim();if(!t)return false;
  try{const r=AI.normalize(AI.extractJSON(t));if(!r.items.length){toast("In der Antwort wurden keine Lebensmittel gefunden.");return false}
-  r.items.forEach(it=>it.on=true);SH.ai={result:r,img:SH.brImg||null};renderTab();return true}
+  r.items.forEach(it=>it.on=true);SH.ai=SH.tab==="voice"?{voice:true,result:r,unknown:[]}:{result:r,img:SH.brImg||null};renderTab();return true}
  catch(e){toast("Kein Datenblock gefunden. Bitte den json-Block aus ChatGPT kopieren.");return false}
+}
+/* Eine Ergebniszeile (Foto, Sprache, ChatGPT): abwählbar, Menge änderbar, kcal/Makros live */
+function aiRow(it,i){return`<div class="card airow ${it.on?"":"off"}" data-i="${i}">
+   <label class="row"><input type="checkbox" data-ai="on" ${it.on?"checked":""} aria-label="${esc(it.name)} eintragen"><b class="grow">${esc(it.name)}</b><span class="tag ${it.conf==="niedrig"?"warn":""}">${it.src==="voice"?"Richtwert":it.conf==="hoch"?"sicher":it.conf==="niedrig"?"unsicher":"geschätzt"}</span></label>
+   ${it.how?`<div class="small muted">„${esc(it.said||"")}“ → ${esc(it.how)}</div>`:""}
+   <div class="row"><label class="f" style="width:7.5em">Menge (g)<input type="text" inputmode="decimal" autocomplete="off" id="aig${i}" data-ai="grams" value="${it.grams}"></label><div class="grow" style="text-align:right"><div class="num" style="font-size:22px" id="aik${i}"></div><div class="mdots" id="aim${i}"></div></div></div></div>`}
+/* ---------- Sprechen: Mahlzeit diktieren ----------
+   1) Spracherkennung des Browsers (oder Diktat der Tastatur) → Text
+   2) Auswertung ohne KI mit Sprache.parseMeal (offline, eigene Lebensmittelliste mit Portionsgrößen)
+   3) Unbekanntes optional per KI-Schlüssel (AI.analyzeText) oder über die ChatGPT-App (AI.promptChatText) */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let VREC=null;
+function voiceTab(){
+ const cfg=aiCfg();
+ if(SH.vBridge&&!(SH.ai&&SH.ai.result)){const txt=AI.promptChatText(SH.vText||"");
+  return`<div class="stack"><div class="small muted">Die Auswertung läuft in deiner ChatGPT-App, mit deinem Konto und ohne API-Schlüssel.</div>
+  <div class="card stack"><div class="row"><span class="tag acc">1</span><b class="grow">Master-Prompt an ChatGPT</b></div>
+   <div class="small">„${esc(SH.vText||"")}“</div>
+   <button class="btn primary block" data-act="vChatSend">Kopieren und ChatGPT öffnen</button>
+   <div class="small muted">Dort lange ins Textfeld tippen → <b>Einfügen</b> → senden.</div><div id="brStat"></div>
+   <details class="more"><summary>Master-Prompt ansehen</summary><textarea readonly style="min-height:140px">${esc(txt)}</textarea></details></div>
+  <div class="card stack"><div class="row"><span class="tag acc">2</span><b class="grow">Antwort übernehmen</b></div>
+   <div class="small">In ChatGPT beim Datenblock auf <b>Kopieren</b> tippen, zurück in diese App wechseln.</div>
+   <button class="btn primary block" data-act="brPaste">Aus Zwischenablage einfügen</button>
+   <textarea id="brIn" placeholder="oder hier lange tippen → Einfügen"></textarea></div>
+  <button class="btn ghost block" data-act="vBack">Zurück</button></div>`}
+ if(SH.ai&&SH.ai.result&&SH.ai.voice){const R=SH.ai.result,U=SH.ai.unknown||[];
+  return`<div class="stack"><div class="small muted">„${esc(SH.vText||"")}“</div>
+  ${R.notes?`<div class="hint">${esc(R.notes)}</div>`:""}
+  ${R.items.map(aiRow).join("")}
+  ${U.length?`<div class="card stack"><div class="row"><b class="grow">Nicht erkannt</b><span class="tag warn">${U.length}</span></div><div class="small">${U.map(u=>`„${esc(u)}“`).join(", ")}</div>
+   ${cfg&&cfg.key?`<button class="btn primary block" data-act="vAiRest">Mit KI schätzen (${esc(AI.PROVIDERS[cfg.provider].name)})</button>`:""}
+   <button class="btn ${cfg&&cfg.key?"ghost":"primary"} block" data-act="vBridge">Über ChatGPT-App schätzen</button>
+   <div class="small muted">Oder unten „Neu“ ein eigenes Lebensmittel anlegen.</div></div>`:""}
+  <div id="aiStat"></div>
+  ${R.items.length?`<div class="card row" id="aiTot"></div><button class="btn primary block" data-act="aiAdd">Eintragen</button>`:""}
+  <div class="row"><button class="btn ghost grow" data-act="vReset">Neu diktieren</button>${R.items.length&&cfg&&cfg.key&&!U.length?`<button class="btn ghost grow" data-act="vAiAll">Mit KI genauer</button>`:""}</div>
+  <div class="small muted">${R.items.some(it=>it.src==="voice")?"Richtwerte aus der App-Liste mit üblichen Portionsgrößen. ":""}Prüf die Mengen vor dem Eintragen; „groß“ und „klein“ im Satz werden berücksichtigt.</div></div>`}
+ return`<div class="stack">
+  <button class="micbtn ${VREC?"on":""}" data-act="vMic" aria-label="${VREC?"Zuhören beenden":"Spracheingabe starten"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>${VREC?"Ich höre zu … tippen zum Beenden":"Tippen und sprechen"}</span></button>
+  <textarea id="vIn" placeholder="z. B. „einen halben Apfel und eine halbe Salami-Pizza“" aria-label="Was hast du gegessen?">${esc(SH.vText||"")}</textarea>
+  <button class="btn primary block" data-act="vGo">Auswerten</button>
+  <div class="small muted">${SR?"Die Spracherkennung deines Browsers wandelt Sprache in Text um (bei Chrome über Google). ":"Dein Browser hat keine eingebaute Spracherkennung: tippe ins Feld und nutze das Mikrofon deiner Tastatur. "}Mengen wie „halbe“, „zwei Scheiben“, „200 g“, „ein Glas“, „groß“ werden verstanden. Die Auswertung läuft auf dem Gerät, ohne KI.</div></div>`;
+}
+function voiceStop(){if(VREC){try{VREC.stop()}catch(e){}}}
+function voiceStart(){
+ if(!SR){toast("Keine Spracherkennung im Browser – nutze das Mikrofon deiner Tastatur.");const t=$("#vIn");if(t)t.focus();return}
+ if(VREC){voiceStop();return}
+ const t=$("#vIn");const base=t&&t.value.trim()?t.value.trim()+", ":"";let finalTxt="";
+ const r=new SR();r.lang="de-DE";r.interimResults=true;r.continuous=false;r.maxAlternatives=1;VREC=r;
+ r.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i][0].transcript;if(e.results[i].isFinal)finalTxt+=x;else interim+=x}const ta=$("#vIn");if(ta)ta.value=base+finalTxt+interim};
+ r.onerror=e=>{VREC=null;const m={"not-allowed":"Mikrofon nicht erlaubt. Erlaube den Zugriff in den Browser-Einstellungen.","service-not-allowed":"Spracherkennung ist hier nicht erlaubt. Nutze das Mikrofon deiner Tastatur.","no-speech":"Nichts gehört. Tippe noch einmal und sprich.","network":"Für die Spracherkennung braucht der Browser Internet. Nutze sonst das Mikrofon der Tastatur.","audio-capture":"Kein Mikrofon gefunden."}[e.error];if(m)toast(m);if(SH&&SH.tab==="voice")renderTab()};
+ r.onend=()=>{VREC=null;if(!SH||SH.tab!=="voice")return;const ta=$("#vIn");SH.vText=ta?ta.value.trim():"";if(finalTxt.trim())voiceGo();else renderTab()};
+ try{r.start();renderTab()}catch(e){VREC=null;toast("Spracherkennung konnte nicht starten.")}
+}
+function voiceGo(){
+ const ta=$("#vIn");if(ta)SH.vText=ta.value.trim();const txt=SH.vText||"";if(!txt){toast("Sag oder tippe zuerst, was du gegessen hast.");return}
+ const r=Sprache.parseMeal(txt);r.items.forEach(it=>it.on=true);
+ SH.ai={voice:true,result:{items:r.items,notes:""},unknown:r.unknown};renderTab();
+ const cfg=aiCfg();if(r.unknown.length&&cfg&&cfg.key)voiceAi(r.unknown.join(", "),false);
+}
+async function voiceAi(text,replace){
+ const cfg=aiCfg();if(!cfg||!cfg.key||!SH||!SH.ai)return;const run=SH.aiRun=uid();
+ aiStat(aiTimer(`${replace?"Schätze alles":"Schätze den Rest"} mit ${AI.PROVIDERS[cfg.provider].name} … meist 3–10 Sekunden:`));
+ try{const r=await AI.analyzeText(cfg,text);if(!SH||SH.aiRun!==run||!SH.ai)return;clearInterval(aiTick);
+  r.items.forEach(it=>{it.on=true;it.src="ai"});
+  const R=SH.ai.result;if(replace){R.items=r.items}else{R.items=R.items.concat(r.items);SH.ai.unknown=[]}R.notes=r.notes||"";renderTab();
+ }catch(e){if(!SH||SH.aiRun!==run)return;aiStat(esc(e.message||"Schätzung fehlgeschlagen.")+(e.code==="auth"||e.code==="model"?` <button class="linkbtn" data-act="tab" data-t="photo">Einstellungen im Reiter Foto</button>`:""),true)}
 }
 function photoTab(){
  const cfg=aiCfg();
  if(SH.bridge&&!(SH.ai&&SH.ai.result))return bridgeView();
- if(!cfg||!cfg.key||SH.aiSetup){
+ /* Ein vorhandenes Ergebnis (auch aus der ChatGPT-App ohne API-Schlüssel) immer zuerst zeigen */
+ if(!(SH.ai&&SH.ai.result)&&(!cfg||!cfg.key||SH.aiSetup)){
   const sel=SH.aiProv||(cfg&&cfg.provider)||"gemini",PV=AI.PROVIDERS[sel],same=cfg&&cfg.provider===sel;
   return`<div class="stack"><div class="small muted">Fotografiere dein Essen. Die KI erkennt die Lebensmittel, schätzt die Mengen und berechnet die Nährwerte. Dafür brauchst du einen eigenen API-Schlüssel bei einem Anbieter.</div>
   <div class="opts">${Object.entries(AI.PROVIDERS).map(([id,p])=>`<button class="opt ${sel===id?"on":""}" data-act="aiProv" data-v="${id}"><b>${p.name}</b><span>${esc(p.note)}</span></button>`).join("")}</div>
@@ -186,9 +256,7 @@ function photoTab(){
   const R=SH.ai.result;
   return`<div class="stack">${SH.ai.img?`<img class="aiimg" src="${SH.ai.img}" alt="Dein Foto">`:""}
   ${R.notes?`<div class="hint">${esc(R.notes)}</div>`:""}
-  ${R.items.length?R.items.map((it,i)=>`<div class="card airow ${it.on?"":"off"}" data-i="${i}">
-   <label class="row"><input type="checkbox" data-ai="on" ${it.on?"checked":""} aria-label="${esc(it.name)} eintragen"><b class="grow">${esc(it.name)}</b><span class="tag ${it.conf==="niedrig"?"warn":""}">${it.conf==="hoch"?"sicher":it.conf==="niedrig"?"unsicher":"geschätzt"}</span></label>
-   <div class="row"><label class="f" style="width:7.5em">Menge (g)<input type="text" inputmode="decimal" autocomplete="off" id="aig${i}" data-ai="grams" value="${it.grams}"></label><div class="grow" style="text-align:right"><div class="num" style="font-size:22px" id="aik${i}"></div><div class="mdots" id="aim${i}"></div></div></div></div>`).join("")
+  ${R.items.length?R.items.map(aiRow).join("")
    :`<div class="empty small">Auf dem Foto wurde kein Essen erkannt. Versuch es mit einem neuen Foto von schräg oben.</div>`}
   ${R.items.length?`<div class="card row" id="aiTot"></div><button class="btn primary block" data-act="aiAdd">Eintragen</button>`:""}
   <button class="btn ghost block" data-act="aiRetry">Neues Foto</button>

@@ -155,5 +155,26 @@ console.log("Aufwärmsätze:", wuBad.length ? "FEHLER " + wuBad.slice(0, 6) : "o
         w = P.nextSetReps("bench", tg, {kg: 20, reps: 10, type: "warm"}, 40);
   const ok = a === 14 && b === 9 && c === 11 && d === 12 && w === null;
   console.log("Wiederholungsziel:", ok ? "ok (40×14 → nächster Satz 14 Wdh.; 100×12 → 102,5 kg × 11)" : "FEHLER " + JSON.stringify({a, b, c, d, w})); if (!ok) fails++; }
+// Sprache: Mahlzeiten aus Text ohne KI
+{ const S = require("./sprache.js");
+  const cases = [
+    ["einen halben Apfel und eine halbe Salami-Pizza", [["Apfel", 85], ["Pizza Salami", 190]]],
+    ["zwei Scheiben Vollkornbrot mit Butter", [["Vollkornbrot", 100], ["Butter", 10]]],
+    ["ein Glas Milch, eine Banane und 30 g Whey", [["Milch", 200], ["Banane", 120], ["Whey", 30]]],
+    ["0,5 l Apfelschorle", [["Apfelschorle", 500]]],
+    ["eine Kugel Eis", [["Eis", 60]]],
+    ["3 Eier", [["Ei", 165]]],
+    ["eine Tasse Kaffee mit Milch", [["Kaffee mit Milch", 250]]],
+    ["ein Paar Wiener", [["Wiener Würstchen", 120]]],
+    ["ein Stück Pizza", [["Pizza", 90]]],
+    ["Pizza mit Salami", [["Pizza Salami", 380]]],
+  ];
+  const bad = [];
+  for (const [t, exp] of cases) { const r = S.parseMeal(t); const got = r.items.map(i => [i.name, i.grams]); if (JSON.stringify(got) !== JSON.stringify(exp) || r.unknown.length) bad.push(t + " → " + JSON.stringify(got) + (r.unknown.length ? " ?" + r.unknown : "")); }
+  const unk = S.parseMeal("Linsen-Dal von meiner Mutter"); if (unk.items.length || unk.unknown.length !== 1) bad.push("Unbekanntes wird nicht gemeldet");
+  const dupNames = S.FOODS.map(f => f.name).filter((n, i, a) => a.indexOf(n) !== i); if (dupNames.length) bad.push("doppelt: " + dupNames);
+  // Alkohol (7 kcal/g) steckt nicht in den Makros, daher Bier und Wein ausgenommen
+  const badVals = S.FOODS.filter(f => !["Bier", "Wein"].includes(f.name) && (!(f.kcal >= 0 && f.kcal <= 900) || Math.abs(f.p * 4 + f.c * 4 + f.f * 9 - f.kcal) > Math.max(25, f.kcal * .2))); if (badVals.length) bad.push("Nährwerte unstimmig: " + badVals.map(f => f.name).join(", "));
+  console.log("Sprache:", bad.length ? "FEHLER\n  " + bad.join("\n  ") : `ok (${S.FOODS.length} Lebensmittel, ${cases.length} Sätze)`); if (bad.length) fails++; }
 console.log(fails ? `\n${fails} Profile mit Problemen` : "\nAlle Profile ohne Befund");
 
