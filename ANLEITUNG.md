@@ -72,6 +72,7 @@ Wenn du eine neue Version der Dateien bekommst, lädst du sie genauso hoch wie b
 | `planner.js` | Übungsdatenbank, Planer, Progression, Erholung, Rechner (mit `node tests.js` testbar) |
 | `figure.js`, `figure3d.js` | 2D- und 3D-Anleitungen |
 | `geraete.js` | Gerätemodelle (gym80, Technogym, Hammer Strength, FitX) |
-| `ai.js` | KI-Anbieter für die Foto-Analyse |
+| `ai.js` | KI-Anbieter für Foto- und Text-Analyse, Master-Prompts für die ChatGPT-App |
+| `sprache.js` | Mahlzeiten aus gesprochenem Text erkennen, ohne KI (Lebensmittelliste mit Portionsgrößen; mit `node tests.js` testbar) |
 
 Die Dateien in `js/` sind klassische Skripte und teilen sich einen gemeinsamen Gültigkeitsbereich. Die Reihenfolge in `index.html` muss erhalten bleiben. Bei jeder Änderung die `?v=`-Nummer der geänderten Datei und `CACHE` in `sw.js` erhöhen.
