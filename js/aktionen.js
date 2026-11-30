@@ -8,6 +8,7 @@ document.addEventListener("click",e=>{
  case"profile":profileSheet();break;
  case"day":UI.date=shiftDate(UI.date,+d.n);render();break;
  case"add":addSheet(d.m);break;
+ case"voiceNow":addSheet(defaultMeal(),"voice");voiceStart();break;
  case"scanNow":addSheet(defaultMeal(),"scan");startLiveScan();break;
  case"tab":stopLiveScan();voiceStop();if(SH.tab!==d.t&&(SH.tab==="voice"||d.t==="voice"))SH.ai=null;SH.tab=d.t;document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x.dataset.t===d.t));renderTab();break;
  case"pickCam":stopLiveScan();$("#camIn").click();break;
