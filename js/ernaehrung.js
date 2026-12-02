@@ -166,13 +166,26 @@ function brParse(t){
  t=(t||"").trim();if(!t)return false;
  try{const r=AI.normalize(AI.extractJSON(t));if(!r.items.length){toast("In der Antwort wurden keine Lebensmittel gefunden.");return false}
   r.items.forEach(it=>it.on=true);SH.ai=SH.tab==="voice"?{voice:true,result:r,unknown:[]}:{result:r,img:SH.brImg||null};renderTab();return true}
- catch(e){toast("Kein Datenblock gefunden. Bitte den json-Block aus ChatGPT kopieren.");return false}
+ catch(e){toast("Kein Datenblock gefunden. Bitte den json-Block aus ChatGPT oder Gemini kopieren.");return false}
 }
 /* Eine Ergebniszeile (Foto, Sprache, ChatGPT): abwählbar, Menge änderbar, kcal/Makros live */
 function aiRow(it,i){return`<div class="card airow ${it.on?"":"off"}" data-i="${i}">
    <label class="row"><input type="checkbox" data-ai="on" ${it.on?"checked":""} aria-label="${esc(it.name)} eintragen"><b class="grow">${esc(it.name)}</b><span class="tag ${it.conf==="niedrig"?"warn":""}">${it.src==="voice"?"Richtwert":it.conf==="hoch"?"sicher":it.conf==="niedrig"?"unsicher":"geschätzt"}</span></label>
    ${it.how?`<div class="small muted">„${esc(it.said||"")}“ → ${esc(it.how)}</div>`:""}
    <div class="row"><label class="f" style="width:7.5em">Menge (g)<input type="text" inputmode="decimal" autocomplete="off" id="aig${i}" data-ai="grams" value="${it.grams}"></label><div class="grow" style="text-align:right"><div class="num" style="font-size:22px" id="aik${i}"></div><div class="mdots" id="aim${i}"></div></div></div></div>`}
+/* ---------- ChatGPT / Gemini als App öffnen, nicht als Webseite ----------
+   Android: Intent-Link mit Paketname öffnet direkt die installierte App (ohne Rückfall auf die Webseite, damit die
+   Fitness-App nicht verlassen wird; ist die App nicht installiert, öffnet Android den Play Store).
+   iPhone/iPad und Computer: normaler Link; iOS öffnet die App, wenn sie installiert ist und den Link übernimmt. */
+const AIAPPS={
+ chatgpt:{name:"ChatGPT",pkg:"com.openai.chatgpt",host:"chatgpt.com",path:"/",web:"https://chatgpt.com/"},
+ gemini:{name:"Gemini",pkg:"com.google.android.apps.bard",host:"gemini.google.com",path:"/app",web:"https://gemini.google.com/app"}};
+const isAndroid=()=>/Android/i.test(navigator.userAgent||"");
+function aiAppUrl(k){const a=AIAPPS[k];return isAndroid()?`intent://${a.host}${a.path}#Intent;scheme=https;package=${a.pkg};end`:a.web}
+function openAiApp(k){const u=aiAppUrl(k);try{localStorage.setItem("et-ai-app",k)}catch(e){}
+ if(isAndroid()){const a=document.createElement("a");a.href=u;a.rel="noopener";document.body.appendChild(a);a.click();a.remove()}
+ else window.open(u,"_blank","noopener")}
+function aiAppPref(){try{return localStorage.getItem("et-ai-app")==="gemini"?"gemini":"chatgpt"}catch(e){return"chatgpt"}}
 /* ---------- Sprechen: Mahlzeit diktieren ----------
    1) Spracherkennung des Browsers (oder Diktat der Tastatur) → Text
    2) Auswertung ohne KI mit Sprache.parseMeal (offline, eigene Lebensmittelliste mit Portionsgrößen)
@@ -182,14 +195,16 @@ let VREC=null;
 function voiceTab(){
  const cfg=aiCfg();
  if(SH.vBridge&&!(SH.ai&&SH.ai.result)){const txt=AI.promptChatText(SH.vText||"");
-  return`<div class="stack"><div class="small muted">Die Auswertung läuft in deiner ChatGPT-App, mit deinem Konto und ohne API-Schlüssel.</div>
-  <div class="card stack"><div class="row"><span class="tag acc">1</span><b class="grow">Master-Prompt an ChatGPT</b></div>
+  const pref=aiAppPref(),other=pref==="gemini"?"chatgpt":"gemini";
+  return`<div class="stack"><div class="small muted">Die Auswertung läuft in deiner ChatGPT- oder Gemini-App, mit deinem Konto und ohne API-Schlüssel.</div>
+  <div class="card stack"><div class="row"><span class="tag acc">1</span><b class="grow">Master-Prompt an die App</b></div>
    <div class="small">„${esc(SH.vText||"")}“</div>
-   <button class="btn primary block" data-act="vChatSend">Kopieren und ChatGPT öffnen</button>
-   <div class="small muted">Dort lange ins Textfeld tippen → <b>Einfügen</b> → senden.</div><div id="brStat"></div>
+   <button class="btn primary block" data-act="vChatSend" data-app="${pref}">Kopieren und ${AIAPPS[pref].name}-App öffnen</button>
+   <button class="btn ghost block" data-act="vChatSend" data-app="${other}">Kopieren und ${AIAPPS[other].name}-App öffnen</button>
+   <div class="small muted">In der App lange ins Textfeld tippen → <b>Einfügen</b> → senden.</div><div id="brStat"></div>
    <details class="more"><summary>Master-Prompt ansehen</summary><textarea readonly style="min-height:140px">${esc(txt)}</textarea></details></div>
   <div class="card stack"><div class="row"><span class="tag acc">2</span><b class="grow">Antwort übernehmen</b></div>
-   <div class="small">In ChatGPT beim Datenblock auf <b>Kopieren</b> tippen, zurück in diese App wechseln.</div>
+   <div class="small">In der App beim Datenblock (json) auf <b>Kopieren</b> tippen, zurück in diese App wechseln.</div>
    <button class="btn primary block" data-act="brPaste">Aus Zwischenablage einfügen</button>
    <textarea id="brIn" placeholder="oder hier lange tippen → Einfügen"></textarea></div>
   <button class="btn ghost block" data-act="vBack">Zurück</button></div>`}
@@ -199,7 +214,7 @@ function voiceTab(){
   ${R.items.map(aiRow).join("")}
   ${U.length?`<div class="card stack"><div class="row"><b class="grow">Nicht erkannt</b><span class="tag warn">${U.length}</span></div><div class="small">${U.map(u=>`„${esc(u)}“`).join(", ")}</div>
    ${cfg&&cfg.key?`<button class="btn primary block" data-act="vAiRest">Mit KI schätzen (${esc(AI.PROVIDERS[cfg.provider].name)})</button>`:""}
-   <button class="btn ${cfg&&cfg.key?"ghost":"primary"} block" data-act="vBridge">Über ChatGPT-App schätzen</button>
+   <button class="btn ${cfg&&cfg.key?"ghost":"primary"} block" data-act="vBridge">Über ChatGPT- oder Gemini-App schätzen</button>
    <div class="small muted">Oder unten „Neu“ ein eigenes Lebensmittel anlegen.</div></div>`:""}
   <div id="aiStat"></div>
   ${R.items.length?`<div class="card row" id="aiTot"></div><button class="btn primary block" data-act="aiAdd">Eintragen</button>`:""}
