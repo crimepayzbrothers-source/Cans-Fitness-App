@@ -25,18 +25,20 @@ document.addEventListener("click",e=>{
  case"vAiRest":voiceAi((SH.ai&&SH.ai.unknown||[]).join(", "),false);break;
  case"vAiAll":voiceAi(SH.vText||"",true);break;
  case"vBridge":SH.vBridge=true;SH.ai=null;renderTab();break;
+ case"openApp":openAiApp(d.app==="gemini"?"gemini":"chatgpt");break;
  case"vBack":SH.vBridge=false;voiceGo();break;
  case"vChatSend":{const txt=AI.promptChatText(SH.vText||"");try{navigator.clipboard&&navigator.clipboard.writeText(txt).catch(()=>{})}catch(e){}
-  const st=$("#brStat");if(st)st.innerHTML='<div class="status">Master-Prompt kopiert. In ChatGPT einfügen und senden, dann den Datenblock kopieren und hier bei Schritt 2 einfügen.</div>';
-  window.open("https://chatgpt.com/","_blank","noopener");break}
+  const k=d.app==="gemini"?"gemini":"chatgpt",nm=AIAPPS[k].name;
+  const st=$("#brStat");if(st)st.innerHTML=`<div class="status">Master-Prompt kopiert. In ${nm} einfügen und senden, dann den Datenblock kopieren und hier bei Schritt 2 einfügen.</div>`;
+  openAiApp(k);break}
  case"aiBridge":SH.bridge=true;SH.ai=null;SH.aiSetup=false;try{localStorage.setItem("et-ai-mode","chatgpt")}catch(e){}renderTab();break;
  case"brBack":SH.bridge=false;try{localStorage.removeItem("et-ai-mode")}catch(e){}renderTab();break;
  case"brSend":{const h=$("#aiHint");SH.aiHint=h?h.value.trim():"";const txt=AI.promptChat(SH.aiHint);
   try{navigator.clipboard&&navigator.clipboard.writeText(txt).catch(()=>{})}catch(e){}
   const st=$("#brStat");
   if(SH.brFile&&navigator.canShare&&navigator.canShare({files:[SH.brFile]})){
-   navigator.share({files:[SH.brFile],text:txt,title:"Mahlzeit analysieren"}).then(()=>{if(st)st.innerHTML='<div class="status">Gesendet. Wenn ChatGPT geantwortet hat: Datenblock kopieren und hier bei Schritt 3 einfügen.</div>'}).catch(e=>{if(e&&e.name==="AbortError")return;if(st)st.innerHTML='<div class="status err">Teilen hat nicht geklappt. Der Auftrag ist kopiert: ChatGPT öffnen, Foto anhängen, einfügen, senden.</div><a class="btn block" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT öffnen ↗</a>'});
-  }else{if(st)st.innerHTML=`<div class="status">Auftrag kopiert. Jetzt in ChatGPT das Foto mit + anhängen, einfügen und senden.</div><a class="btn block" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT öffnen ↗</a><textarea readonly style="min-height:90px;margin-top:8px">${esc(txt)}</textarea>`}
+   navigator.share({files:[SH.brFile],text:txt,title:"Mahlzeit analysieren"}).then(()=>{if(st)st.innerHTML='<div class="status">Gesendet. Wenn ChatGPT geantwortet hat: Datenblock kopieren und hier bei Schritt 3 einfügen.</div>'}).catch(e=>{if(e&&e.name==="AbortError")return;if(st)st.innerHTML='<div class="status err">Teilen hat nicht geklappt. Der Auftrag ist kopiert: ChatGPT öffnen, Foto anhängen, einfügen, senden.</div><button class="btn block" data-act="openApp" data-app="chatgpt">ChatGPT-App öffnen</button>'});
+  }else{if(st)st.innerHTML=`<div class="status">Auftrag kopiert. Jetzt in ChatGPT das Foto mit + anhängen, einfügen und senden.</div><button class="btn block" data-act="openApp" data-app="chatgpt">ChatGPT-App öffnen</button><textarea readonly style="min-height:90px;margin-top:8px">${esc(txt)}</textarea>`}
   break}
  case"brPaste":{const ta=$("#brIn");if(ta&&ta.value.trim()){brParse(ta.value);break}
   if(navigator.clipboard&&navigator.clipboard.readText){navigator.clipboard.readText().then(t=>{if(!t){toast("Die Zwischenablage ist leer.");return}if(ta)ta.value=t;brParse(t)}).catch(()=>{toast("Einfügen bitte manuell: lange ins Feld tippen → Einfügen.");if(ta)ta.focus()})}
