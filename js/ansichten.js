@@ -138,6 +138,7 @@ function planMain(){
  ${(()=>{if(P.opts&&P.opts.loc==="home")return"";const now=availCount(),was=P.eqAvail;if(was==null||now-was<5)return"";return`<div class="banner good"><div class="grow">Mit deinen neuen Geräten sind ${now-was} Übungen mehr möglich. Neu berechnen nutzt die zusätzlichen Geräte für einen passenderen Plan.</div><div class="stack" style="gap:6px"><button class="btn sm primary" data-act="gen">Neu berechnen</button><button class="btn sm ghost" data-act="eqAck">Später</button></div></div>`})()}
  <div class="daylist">${P.days.map((d,di)=>{const w=sc[di];const isNext=di===up.di&&!doneW.has(di);const ms=dayMuscles(d);const its=d.items.map(it=>itemView(it,st));
   return`<button class="dayrow ${isNext?"next":""}" data-act="dayOpen" data-d="${di}"><div class="wdl">${w!=null?WD[w]:di+1}</div>${thumb(ms)}<div class="grow" style="min-width:0">${isNext?`<div class="lbl acc">${w===tw?"Heute":"Als Nächstes"}</div>`:doneW.has(di)?`<div class="lbl" style="color:var(--f)">Erledigt ✓</div>`:""}<b>${esc(d.name)}</b><div class="small muted ell">${ms.slice(0,4).map(m=>PL.MUSN[m]).join(" · ")}</div><div class="small muted">${d.items.length} Übungen · ${PL.estMinutes(its)} Min</div></div>${svgI.chev}</button>`}).join("")}</div>
+ <button class="btn ghost block" data-act="gearDay" data-d="${up.di}">${camIcon(18)} Übung per Gerätefoto in den Plan</button>
  <details class="more card"><summary>Sätze pro Woche je Muskel</summary><div class="stack" style="gap:4px;padding-top:6px">
   ${PL.MUSCLES.filter(m=>(P.targets[m]||0)>0||vol[m]>=1).map(m=>{const t=P.targets[m]||0,v=vol[m],pr=(o.prio||[]).includes(m);const pct=t?Math.min(100,v/t*100):100;return`<div class="vrow"><span>${PL.MUSN[m]}${pr?" ★":""}</span><div class="bar"><i style="width:${pct}%;background:${t&&v<t*.7?"var(--warn)":"var(--accent)"}"></i></div><span class="num">${String(Math.round(v*10)/10).replace(".",",")} / ${t}</span></div>`}).join("")}</div></details>
  <details class="more card"><summary>Warum dieser Plan?</summary><div class="why"><div>${esc(P.splitWhy||"")}</div>${P.splitNote?`<div>${esc(P.splitNote)}</div>`:""}<div>Jeder Muskel bekommt eine feste Zahl harter Sätze pro Woche. Ein Zyklus dauert ${st?st.len:"4–6"} Wochen, die letzte ist ein Deload. Schaffst du überall das obere Ende der Wiederholungen, schlägt die App mehr Gewicht vor.</div></div></details>
@@ -177,7 +178,7 @@ function vDay(){
  ${UI.sortDay===di?sortList(di,its):`<div class="listhd"><div class="lbl grow">Übungen</div>${its.length>1?`<button class="btn sm ghost pill" data-act="sortOn" data-d="${di}">↕ Reihenfolge ändern</button>`:""}</div>
  ${planHint(its.length)}
  <div class="exlist" id="planList" data-d="${di}">${its.map((it,ii)=>{const ex=EXMAP[it.ex];return`<div class="setswipe planswipe"><div class="setdel" aria-hidden="true">Löschen</div><button class="exrow2" data-act="item" data-d="${di}" data-i="${ii}"><span class="no">${ii+1}</span>${exThumb(ex,1)}<div class="grow" style="min-width:0"><b>${esc(ex?ex.n:it.ex)}</b>${it0m(di,ii)}${(M.plan.days[di].items[ii]||{}).missing?"":deviceLine(it.ex)}<div class="small muted">${it.sets} Sätze · ${it.repMin===it.repMax?it.repMin:it.repMin+"–"+it.repMax} Wdh. · RIR ${it.rir}</div>${it.last?`<div class="small" style="color:var(--accent2)">Zuletzt ${fmt(it.last.kg,1)} kg × ${it.last.reps}${it.last.rir!=null?" · RIR "+it.last.rir:""}</div>`:it.kg?`<div class="small muted">${fmt(it.kg,1)} kg</div>`:""}</div>${svgI.chev}</button></div>`}).join("")}
- <button class="addline" data-act="addEx" data-d="${di}">＋ Übung hinzufügen</button></div>
+ <div class="row addrow"><button class="addline grow" data-act="addEx" data-d="${di}">＋ Übung hinzufügen</button><button class="addline" data-act="gearDay" data-d="${di}">${camIcon(18)} Per Gerätefoto</button></div></div>
  <button class="btn ghost block" data-act="moveDay" data-d="${di}">📅 Auf anderen Tag verschieben</button>
  <div class="stickybtn"><button class="btn glow block" data-act="start" data-d="${di}">▶ Training starten</button></div>`}</div>`;
 }
@@ -231,7 +232,7 @@ document.addEventListener("pointermove",e=>{
  if(!PDRAG||e.pointerId!==PDRAG.id)return;e.preventDefault();
  const all=()=>[...PDRAG.list.querySelectorAll(":scope>.planswipe")],items=all().filter(r=>r!==PDRAG.item),y=e.clientY;
  let before=null;for(const r of items){const b=r.getBoundingClientRect();if(y<b.top+b.height/2){before=r;break}}
- if(!before)before=PDRAG.list.querySelector(":scope>.addline"); // ans Ende, aber vor „Übung hinzufügen“
+ if(!before)before=PDRAG.list.querySelector(":scope>.addrow"); // ans Ende, aber vor „Übung hinzufügen“
  if(before!==PDRAG.item.nextElementSibling){PDRAG.list.insertBefore(PDRAG.item,before);PDRAG.moved=true;buzz();
   all().forEach((r,i)=>{const n=r.querySelector(".no");if(n)n.textContent=i+1})}
  if(y<120)window.scrollBy(0,-12);else if(y>window.innerHeight-170)window.scrollBy(0,12);

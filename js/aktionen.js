@@ -18,6 +18,7 @@ document.addEventListener("click",e=>{
  case"aiGal":$("#aiGalIn").click();break;
  case"aiRetry":SH.ai=null;renderTab();break;
  case"gearNew":gearSheet(d.id||null);break;
+ case"gearDay":gearSheet(null,{day:d.d!=null&&d.d!==""&&d.d!=="undefined"?+d.d:null,rep:d.i!=null?+d.i:null});break;
  case"gearCam":SH.gear.slot=+d.i;$("#gearCamIn").click();break;
  case"gearGal":SH.gear.slot=+d.i;$("#gearGalIn").click();break;
  case"gearClr":SH.gear.imgs[+d.i]=null;gearRender();break;
