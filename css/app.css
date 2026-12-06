@@ -485,3 +485,7 @@ button.no{min-width:36px;min-height:44px;display:flex;align-items:center}
 .gearthumbs{gap:8px}.gearthumbs img{width:72px;height:72px;object-fit:cover;border-radius:10px}
 select.kgsel{width:100%;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
 .addrow{gap:14px;align-items:center}.addrow .addline svg{flex:none}
+.vsetbar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:70;display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:16px;background:#11203F;border:1px solid var(--accent);box-shadow:var(--glow);color:var(--ink)}
+.vsetbar .vdot{width:14px;height:14px;border-radius:50%;background:#ff4d5e;flex:none;animation:vpulse 1s ease-in-out infinite}
+@keyframes vpulse{50%{opacity:.35;transform:scale(.8)}}
+#vsetHeard{display:flex;gap:6px;align-items:center;flex-wrap:wrap}

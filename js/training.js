@@ -198,7 +198,7 @@ function vTrain(){
  const mins=Math.floor((Date.now()-A.start)/60000);
  if(UI.wSort&&A.exercises.length>1)return`<div class="section"><h2>${esc(A.dayName)}</h2>${wSortList(A)}</div>`;
  return`<div class="section">
- <div class="row"><div class="grow"><h2>${esc(A.dayName)}</h2><div class="small muted"><span id="elapsed">${mins}</span> min · ${A.exercises.reduce((s,e)=>s+e.sets.filter(x=>x.done&&x.type!=="warm").length,0)} Sätze erledigt${A.deload?" · Deload":""}</div></div><button class="btn ghost" data-act="focus">Fokus</button><button class="btn primary" data-act="finish">Fertig</button></div>
+ <div class="row"><div class="grow"><h2>${esc(A.dayName)}</h2><div class="small muted"><span id="elapsed">${mins}</span> min · ${A.exercises.reduce((s,e)=>s+e.sets.filter(x=>x.done&&x.type!=="warm").length,0)} Sätze erledigt${A.deload?" · Deload":""}</div></div><button class="iconbtn" data-act="setVoice" aria-label="Satz sprechen" title="Satz sprechen">${micIcon(20)}</button><button class="btn ghost" data-act="focus">Fokus</button><button class="btn primary" data-act="finish">Fertig</button></div>
  ${A.exercises.map((e,ei)=>{const ex=EXMAP[e.ex];const L=lastSets(e.ex,A.id);const tg=e.target;const rc=e.rec;const si0=ssInfo(A,ei);return`<div class="card wex ${si0?"ssg":""}" data-ei="${ei}">${si0?`<div class="sslbl">Supersatz ${esc(si0.g)} · ${si0.pos+1}/${si0.idx.length}${si0.pos<si0.idx.length-1?" · ohne Pause weiter":" · danach Pause"}</div>`:""}
   <div class="row">${exMini(ex,1)}<div class="grow"><h3><button data-act="exInfo" data-id="${e.ex}">${esc(ex?ex.n:e.ex)} ⓘ</button></h3><div class="small muted">${tg?`Ziel ${schemeTxt(tg)} · RIR ${tg.rir} · Pause ${restTxt(tg.rest)}`:"Freie Übung"}</div>${deviceLine(e.ex)}</div><button class="iconbtn" data-act="exMenu" data-ei="${ei}" aria-label="Optionen">⋯</button></div>
   ${L?`<div class="small muted">Letztes Mal (${dayLabel(L.date)}): <span class="num" style="color:var(--ink)">${setsTxt(L.sets)}</span></div>`:""}
@@ -208,7 +208,7 @@ function vTrain(){
   ${warmBlock(A,ei)}
   ${e.sets.map((s,si)=>setRow(ei,si,s,s.goal!=null&&!s.done?s.goal:rc&&rc.reps)).join("")}
   ${ei===0&&e.sets.length&&!swipeKnown()?`<div class="small muted swipehint">Tipp: Satz nach links wischen zum Löschen.</div>`:""}
-  <div class="row"><button class="addline grow" data-act="addSet" data-ei="${ei}">＋ Satz</button>${e.sets.some(x=>!x.done)?`<button class="btn sm primary" data-act="focus" data-ei="${ei}">Satz starten</button>`:""}</div></div>`}).join("")}
+  <div class="row"><button class="addline grow" data-act="addSet" data-ei="${ei}">＋ Satz</button>${e.sets.some(x=>!x.done)?`<button class="iconbtn" data-act="setVoice" data-ei="${ei}" aria-label="Satz sprechen">${micIcon(18)}</button><button class="btn sm primary" data-act="focus" data-ei="${ei}">Satz starten</button>`:""}</div></div>`}).join("")}
  ${A.exercises.length>1?`<button class="btn ghost block" data-act="wSortOn">↕ Reihenfolge ändern</button>`:""}
  <button class="btn ghost block" data-act="addWEx">＋ Übung hinzufügen</button>
  <button class="btn danger block" data-act="cancelW">Training verwerfen</button></div>`;
@@ -306,3 +306,52 @@ function endSwipe(e){if(!SW||e.pointerId!==SW.id)return;const s=SW;SW=null;if(!s
 document.addEventListener("pointerup",endSwipe);document.addEventListener("pointercancel",endSwipe);
 // Nach dem Wischen keinen versehentlichen Tipp auslösen (z. B. „✓“ unter dem Finger)
 document.addEventListener("click",e=>{if(Date.now()-SWIPE_END<400&&e.target.closest(".setswipe")){e.stopPropagation();e.preventDefault()}},true);
+/* ---------- Sätze per Sprache: „80 Kilo, zehn Wiederholungen“ ----------
+   Tippen aufs Mikrofon → einmal sprechen → Werte landen im nächsten offenen Satz (oder dem der genannten Übung)
+   und das Satz-Fenster öffnet sich zur Kontrolle. Endet der Satz mit „speichern“, wird direkt gespeichert. */
+let VSET=null; // {rec, pos, text, applied, timer}
+const exNameKey=n=>String(n||"").toLowerCase().replace(/ß/g,"ss").replace(/\(.*?\)/g," ").replace(/[^\p{L}\p{N}\s]/gu," ").replace(/\s+/g," ").trim();
+/* Übung, die im gesprochenen Text genannt wurde (nur Übungen mit offenen Sätzen) */
+function spokenExercise(text){const A=M.active;if(!A)return null;const t=" "+exNameKey(text)+" ";let best=null,score=0;
+ const generic=new Set(["maschine","kabelzug","langhantel","kurzhantel","sitzend","stehend","liegend","einarmig","geraet"]);
+ A.exercises.forEach((e,ei)=>{if(!e.sets.some(s=>!s.done))return;const ex=EXMAP[e.ex];if(!ex)return;const k=exNameKey(ex.n);let sc=0;
+  if(k&&t.includes(" "+k+" "))sc=100+k.length;else k.split(" ").forEach(w=>{if(w.length>=6&&!generic.has(w)&&t.includes(w))sc=Math.max(sc,w.length)});
+  if(sc>score){score=sc;best=ei}});return best}
+function snapToStack(ex,kg){const st=ex&&ex.stack;if(!st||!st.length||kg==null||st.includes(kg))return kg;
+ const near=st.reduce((a,b)=>Math.abs(b-kg)<Math.abs(a-kg)?b:a,st[0]);return Math.abs(near-kg)<=2.5?near:kg}
+function setVoiceTarget(ei){const A=M.active;if(!A)return null;
+ if(ei!=null&&A.exercises[ei]){const si=A.exercises[ei].sets.findIndex(s=>!s.done);if(si>=0)return{ei,si}}
+ if(SH&&SH.focus)return{ei:SH.focus.ei,si:SH.focus.si};return nextOpenSet()}
+function setVoice(ei){
+ if(!M.active)return;if(VSET){setVoiceStop(true);return}
+ const pos=setVoiceTarget(ei);if(!pos){toast("Alle Sätze erledigt. Tippe auf Fertig.");return}
+ if(!SR){setVoiceTyped(pos);return}
+ VSET={pos,ei:ei??null,text:"",applied:false};
+ const r=new SR();r.lang="de-DE";r.interimResults=true;r.continuous=false;r.maxAlternatives=1;VSET.rec=r;
+ r.onresult=e=>{if(!VSET)return;let fin="",tmp="";for(let i=0;i<e.results.length;i++){const x=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=" "+x;else tmp+=" "+x}
+  VSET.text=(fin||tmp).trim();const b=$("#vsetTxt");if(b)b.textContent=`„${VSET.text}“`;if(fin.trim())setVoiceStop(true)};
+ r.onerror=e=>{if(!VSET)return;const m={"not-allowed":"Mikrofon nicht erlaubt. Erlaube den Zugriff in den Browser-Einstellungen.","service-not-allowed":"Spracherkennung ist hier nicht erlaubt.","network":"Für die Spracherkennung braucht der Browser Internet.","audio-capture":"Kein Mikrofon gefunden."}[e.error];if(m)toast(m)};
+ r.onend=()=>{if(VSET&&VSET.rec===r)setVoiceStop(true)};
+ try{r.start()}catch(e){VSET=null;setVoiceTyped(pos);return}
+ const ex=EXMAP[M.active.exercises[pos.ei].ex];
+ const bar=document.createElement("div");bar.id="vsetbar";bar.className="vsetbar";
+ bar.innerHTML=`<span class="vdot"></span><div class="grow"><div class="small muted">${esc(ex?ex.n:"")} · Satz ${pos.si+1}</div><div id="vsetTxt">Sag z. B. „80 Kilo, zehn Wiederholungen“</div></div><button class="btn sm ghost" data-act="setVoiceCancel">Abbrechen</button>`;
+ document.body.appendChild(bar);VSET.timer=setTimeout(()=>setVoiceStop(true),12000)}
+function setVoiceStop(apply){const v=VSET;if(!v)return;VSET=null;clearTimeout(v.timer);try{v.rec&&(v.rec.onend=null,v.rec.stop())}catch(e){}
+ const bar=$("#vsetbar");if(bar)bar.remove();
+ if(apply&&v.text)setVoiceApply(v.text,v.ei);else if(apply)toast("Nichts verstanden. Tippe noch einmal aufs Mikrofon.")}
+/* Ohne Spracherkennung im Browser: Feld fürs Tastatur-Mikrofon */
+function setVoiceTyped(pos){const ex=EXMAP[M.active.exercises[pos.ei].ex];
+ openSheet(`${sheetHd("Satz sprechen")}<div class="stack"><div class="small muted">${esc(ex?ex.n:"")} · Satz ${pos.si+1}</div>
+  <textarea id="vsIn" placeholder="z. B. „80 Kilo, zehn Wiederholungen“"></textarea>
+  <button class="btn primary block" data-act="setVoiceText">Übernehmen</button>
+  <div class="small muted">Dein Browser hat keine eingebaute Spracherkennung: tippe ins Feld und nutze das Mikrofon deiner Tastatur.</div></div>`,{vsPos:pos});setTimeout(()=>{const t=$("#vsIn");if(t)t.focus()},50)}
+function setVoiceApply(text,ei){const A=M.active;if(!A)return;const r=Sprache.parseSet(text);
+ const named=spokenExercise(text);const pos=setVoiceTarget(named!=null?named:ei!=null?ei:(SH&&SH.vsPos?SH.vsPos.ei:null));if(!pos){toast("Alle Sätze erledigt.");return}
+ if(r.kg==null&&r.reps==null&&r.rir==null){toast(`Nicht verstanden: „${text}“. Sag z. B. „80 Kilo, zehn Wiederholungen“.`);return}
+ const e=A.exercises[pos.ei],s=e.sets[pos.si],ex=EXMAP[e.ex];
+ if(r.kg!=null)s.kg=snapToStack(ex,r.kg);if(r.reps!=null)s.reps=r.reps;if(r.rir!=null)s.rir=r.rir;persist("main");
+ const got=[s.kg!=null&&r.kg!=null?`${fmt(s.kg,2)} kg`:"",r.reps!=null?`${r.reps} Wdh.`:"",r.rir!=null?`RIR ${r.rir}`:""].filter(Boolean).join(" × ").replace(" × RIR",", RIR");
+ if(UI.view==="train")render();focusSheet(pos.ei,pos.si);
+ const f=$("#sheet .focus");if(f){const d=document.createElement("div");d.className="status";d.id="vsetHeard";d.innerHTML=`${micIcon(16)} „${esc(text)}“ → <b>${esc(got)}</b>${named!=null&&named!==ei?` · ${esc(ex.n)}`:""}`;f.children[0].after(d)}
+ if(r.save&&s.reps){const b=document.querySelector('#sheet [data-act="fSave"]');if(b)b.click()}}

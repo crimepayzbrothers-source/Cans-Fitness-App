@@ -560,7 +560,7 @@ function focusSheet(ei,si){
   <div class="lbl">RIR (Reps in Reserve)${tg.rir!=null?` · Ziel ${tg.rir}`:""}</div>
   <div class="rirbar">${[0,1,2,3,4,5].map(r=>`<button class="rb ${s.rir===r?"on":""}" data-act="fRir" data-r="${r}">${r===5?"5+":r}</button>`).join("")}</div>
   <div class="card row fpause"><div class="grow"><div class="lbl">Pause</div><div class="num" id="fRest" style="font-size:34px">${restOn?"":restTxtClock(tg.rest||M.settings.rest||90)}</div></div>${restOn?`<button class="linkbtn" data-act="restStop">Überspringen</button>`:`<span class="small muted">startet nach dem Satz</span>`}</div>
-  <button class="btn primary block" data-act="fSave">${svgI.check} Satz speichern</button></div>`,SH);
+  <div class="row"><button class="btn ghost" data-act="setVoice" aria-label="Satz sprechen">${micIcon(20)} Sprechen</button><button class="btn primary grow" data-act="fSave">${svgI.check} Satz speichern</button></div></div>`,SH);
  tickRest();
 }
 const restTxtClock=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");

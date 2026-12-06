@@ -29,7 +29,7 @@ function fmtStack(st){if(st.length<=12)return st.map(v=>fmt(v,2)).join(" · ");r
 function parseStack(t){return[...new Set(String(t||"").replace(/kg|lbs?/gi," ").split(/[\s;|]+|,(?!\d)/).map(x=>parseFloat(x.replace(",","."))).filter(v=>isFinite(v)&&v>0&&v<1000))].sort((a,b)=>a-b)}
 
 /* ---------- Gerätefoto-Fenster ---------- */
-function gearLists(){return{muscles:Object.fromEntries(PL.MUSCLES.map(m=>[m,PL.MUSN[m]]).concat(["traps","forearms","lowback","adductors"].filter(m=>PL.MUSN[m]).map(m=>[m,PL.MUSN[m]]))),
+function gearLists(hint){return{hint:String(hint||"").trim(),muscles:Object.fromEntries(PL.MUSCLES.map(m=>[m,PL.MUSN[m]]).concat(["traps","forearms","lowback","adductors"].filter(m=>PL.MUSN[m]).map(m=>[m,PL.MUSN[m]]))),
  patterns:Object.keys(PL.PAT),equipment:EQ.filter(e=>e.g!=="cardio").map(e=>[e.id,e.n]),exercises:EX.filter(e=>!e.custom&&!PL.isCardio(e.id)).map(e=>[e.id,e.n])}}
 function gearSheet(attach,ctx){const c=ctx||{},G={attach:attach||null,imgs:[null,null],res:null,step:"cap"};const days=M.plan&&M.plan.days||[];
  if(c.day!=null&&!isNaN(c.day)&&days[c.day]){G.day=c.day;if(c.rep!=null&&!isNaN(c.rep)&&days[c.day].items[c.rep])G.rep=c.rep}
@@ -43,6 +43,8 @@ function gearRender(){const G=SH&&SH.gear;if(!G)return;const ex=G.attach&&EXMAP[
   body=`${ex?`<div class="small">Für: <b>${esc(ex.n)}</b> – Foto ersetzt die Animation, die Gewichtsstufen ersetzen die festen Schritte.</div>`:`${G.day!=null&&(M.plan||{}).days?`<div class="small">Für: <b>${esc(M.plan.days[G.day].name)}</b>${G.rep!=null?` – statt <b>${esc((EXMAP[M.plan.days[G.day].items[G.rep].ex]||{}).n||"")}</b>`:""}</div>`:""}<div class="small muted">Die KI erkennt Gerät und Übung, liest alle Gewichtsstufen vom Block ab und schreibt eine Anleitung. Du prüfst alles, bevor es gespeichert wird.</div>`}
    ${slot(0,"1. Gerät","Das ganze Gerät, gern mit Typenschild (z. B. gym80-Nummer).")}
    ${slot(1,"2. Gewichtsblock (empfohlen)","Alle Zahlen auf dem Steckgewicht lesbar, von oben bis unten. Die Stiftposition ist egal.")}
+   <label class="f">Zusatzinfos (optional)<textarea id="gInfo" rows="2" placeholder="z. B. „Latzug eng, neutraler Griff“, „Technogym Selection“, „Block bis 100 kg, oben 2,5-kg-Zusatz“">${esc(G.info||"")}</textarea></label>
+   <div class="small muted">Hilft der KI bei der Zuordnung: Übungsname, Hersteller, Griffvariante, Zielmuskel oder was auf dem Foto schlecht zu sehen ist.</div>
    ${G.imgs[0]||G.imgs[1]?`${cfg&&cfg.key?`<button class="btn primary block" data-act="gearAi">Mit ${esc(AI.PROVIDERS[cfg.provider].name)} analysieren</button>`:""}
     <button class="btn ${cfg&&cfg.key?"ghost":"primary"} block" data-act="gearBridge">Über ChatGPT- oder Gemini-App analysieren</button>`:""}
    <button class="linkbtn" data-act="gearManual">Ohne KI selbst ausfüllen</button><div id="gearStat"></div>`}
@@ -66,7 +68,7 @@ function gearForm(){const G=SH.gear,R=G.res||{},ex=G.attach&&EXMAP[G.attach],w=R
  const days=M.plan&&M.plan.days||[];const di=G.day!=null?G.day:(()=>{if(!match)return-1;const i=days.findIndex(d=>d.items.some(it=>it.ex===match.id));return i})();
  const imgs=G.imgs.filter(Boolean);
  return`${imgs.length?`<div class="row gearthumbs">${imgs.map(im=>`<img src="${im.prev}" alt="">`).join("")}</div>`:""}
- ${R.notes?`<div class="hint">${esc(R.notes)}</div>`:""}${R.device?`<div class="small">Erkannt: <b>${esc(R.device)}</b>${R.conf?` <span class="tag ${R.conf==="niedrig"?"warn":""}">${R.conf==="hoch"?"sicher":R.conf==="niedrig"?"unsicher":"geschätzt"}</span>`:""}</div>`:""}
+ ${G.info?`<div class="small muted">Deine Angaben: „${esc(G.info)}“</div>`:""}${R.notes?`<div class="hint">${esc(R.notes)}</div>`:""}${R.device?`<div class="small">Erkannt: <b>${esc(R.device)}</b>${R.conf?` <span class="tag ${R.conf==="niedrig"?"warn":""}">${R.conf==="hoch"?"sicher":R.conf==="niedrig"?"unsicher":"geschätzt"}</span>`:""}</div>`:""}
  ${!ex&&match?`<div class="card stack"><div class="small">Das passt zur vorhandenen Übung <b>${esc(match.n)}</b>.</div>
   <div class="seg"><button class="${mode==="new"?"on":""}" data-act="gearMode" data-v="new">Eigene Übung</button><button class="${mode==="match"?"on":""}" data-act="gearMode" data-v="match">Bei „${esc(match.n)}“ hinterlegen</button></div>
   <div class="small muted">${mode==="match"?"Foto und Gewichtsstufen kommen zu dieser Übung; Verlauf und Anleitung bleiben.":"Neue Übung mit deinem Foto, eigener Anleitung und eigenem Verlauf."}</div></div>`:""}
@@ -90,7 +92,7 @@ function gearForm(){const G=SH.gear,R=G.res||{},ex=G.attach&&EXMAP[G.attach],w=R
  <button class="btn primary block" data-act="gearSave">Speichern</button><div id="gearStat"></div>`}
 /* Formularwerte vor einem Neuzeichnen sichern */
 function gearKeep(){const G=SH&&SH.gear;if(!G)return;const v=id=>{const e=$("#"+id);return e?e.value:null};
- [["n","gN"],["m","gM"],["r","gR"],["d","gD"],["s","gS"],["h","gH"],["f","gF"],["stackTxt","gW"],["addTxt","gA"]].forEach(([k,id])=>{const x=v(id);if(x!=null)G[k]=x});
+ [["info","gInfo"],["n","gN"],["m","gM"],["r","gR"],["d","gD"],["s","gS"],["h","gH"],["f","gF"],["stackTxt","gW"],["addTxt","gA"]].forEach(([k,id])=>{const x=v(id);if(x!=null)G[k]=x});
  const d=v("gDay");if(d!=null)G.day=+d;const r=v("gRep");if(r!=null)G.rep=+r}
 async function gearPick(file,i){const G=SH&&SH.gear;if(!G||!file)return;
  try{const big=await downscale(file,1600),ai=await downscale(file,1024),sm=await downscale(file,220);
@@ -99,11 +101,11 @@ async function gearPick(file,i){const G=SH&&SH.gear;if(!G||!file)return;
   gearRender()}catch(e){toast("Das Foto konnte nicht gelesen werden.")}}
 async function gearAi(){const G=SH.gear,cfg=aiCfg();if(!cfg||!cfg.key)return;const imgs=G.imgs.filter(Boolean).map(x=>x.b64);const run=SH.aiRun=uid();
  const st=$("#gearStat");if(st)st.innerHTML=`<div class="status">Analysiere mit ${esc(AI.PROVIDERS[cfg.provider].name)} … meist 5–15 Sekunden.</div>`;
- try{const r=await AI.analyzeMachine(cfg,imgs,gearLists());if(!SH||SH.aiRun!==run)return;G.res=r;G.step="form";gearRender()}
+ try{const r=await AI.analyzeMachine(cfg,imgs,gearLists(G.info));if(!SH||SH.aiRun!==run)return;G.res=r;G.step="form";gearRender()}
  catch(e){if(!SH||SH.aiRun!==run)return;const s=$("#gearStat");if(s)s.innerHTML=`<div class="status err">${esc(e.message||"Analyse fehlgeschlagen.")}</div>`}}
 function gearParse(text){const G=SH&&SH.gear;if(!G)return false;try{G.res=AI.normalizeMachine(AI.extractJSON(text),gearLists());G.step="form";gearRender();return true}
  catch(e){toast("Kein Datenblock gefunden. Bitte den json-Block aus ChatGPT oder Gemini kopieren.");return false}}
-async function gearSend(app){const G=SH.gear,txt=AI.promptChatMachine(gearLists()),files=G.imgs.filter(Boolean).map(x=>x.file);
+async function gearSend(app){const G=SH.gear,txt=AI.promptChatMachine(gearLists(G.info)),files=G.imgs.filter(Boolean).map(x=>x.file);
  try{navigator.clipboard&&navigator.clipboard.writeText(txt).catch(()=>{})}catch(e){}
  const st=$("#brStat");try{localStorage.setItem("et-ai-app",app)}catch(e){}
  if(files.length&&navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files,text:txt,title:"Trainingsgerät analysieren"});if(st)st.innerHTML=`<div class="status">Gesendet. Wenn ${AIAPPS[app].name} geantwortet hat: Datenblock kopieren und hier bei Schritt 2 einfügen.</div>`;return}catch(e){if(e&&e.name==="AbortError")return}}

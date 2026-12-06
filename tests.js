@@ -197,5 +197,15 @@ console.log("Aufwärmsätze:", wuBad.length ? "FEHLER " + wuBad.slice(0, 6) : "o
   const mg = P.mergeData({M: {custom: [{id: "a", n: "A"}], stacks: {x: [1]}, photos: {}}}, {M: {custom: [{id: "a", n: "A2"}, {id: "b", n: "B"}], stacks: {x: [2], y: [3]}, photos: {b: {id: "ph"}}}}).data.M;
   if (mg.custom.length !== 2 || mg.custom[0].n !== "A" || mg.stacks.x[0] !== 1 || !mg.stacks.y || !mg.photos.b) bad.push("Zusammenführen eigener Übungen");
   console.log("Gewichtsstufen/eigene Übungen:", bad.length ? "FEHLER " + bad.join("; ") : "ok"); if (bad.length) fails++; }
+// Sätze per Sprache
+{ const S = require("./sprache.js"); const bad = [];
+  const cases = [["80 Kilo, zehn Wiederholungen", 80, 10, null], ["100 mal 12", 100, 12, null], ["zwölf Wiederholungen mit 42,5", 42.5, 12, null],
+    ["42 komma 5 Kilo acht Wiederholungen", 42.5, 8, null], ["zweiundvierzigeinhalb Kilo zehnmal", 42.5, 10, null], ["hundertzwanzig Kilo fünf Wiederholungen RIR 2", 120, 5, 2],
+    ["80kg x 8", 80, 8, null], ["80 10", 80, 10, null], ["acht", null, 8, null], ["sechzig Kilo", 60, null, null], ["eine Wiederholung mit 140", 140, 1, null],
+    ["zwei Wiederholungen in Reserve, 80 Kilo, 9 Wiederholungen", 80, 9, 2], ["Bankdrücken 100 Kilo 12", 100, 12, null], ["einhundertzwanzig kilo drei mal", 120, 3, null],
+    ["siebenundfünfzig komma fünf kilo elf", 57.5, 11, null], ["22,5 kg 15", 22.5, 15, null]];
+  for (const [t, kg, reps, rir] of cases) { const r = S.parseSet(t); if (r.kg !== kg || r.reps !== reps || r.rir !== rir) bad.push(`${t} → ${r.kg}/${r.reps}/${r.rir}`); }
+  if (!S.parseSet("60 kg 10 Wdh speichern").save || S.parseSet("60 kg 10").save) bad.push("speichern");
+  console.log("Sätze per Sprache:", bad.length ? "FEHLER " + bad.join("; ") : `ok (${cases.length} Sätze)`); if (bad.length) fails++; }
 console.log(fails ? `\n${fails} Profile mit Problemen` : "\nAlle Profile ohne Befund");
 

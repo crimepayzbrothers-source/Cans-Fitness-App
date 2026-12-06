@@ -180,7 +180,12 @@ Aufgabe:
 3. Gewichtsstufen: Lies auf dem Gewichtsblock (Steckgewicht) ALLE aufgedruckten Werte von oben bis unten ab, in Einheit des Aufdrucks.
    Nicht die Stiftposition bestimmen. Zusatzgewichte (z. B. kleine 2,5-kg-Aufsteckgewichte oder ein Schiebegewicht) gehören in addons.
    Sind die Werte nicht lesbar, setze weights.visible auf false und steps auf [], statt zu raten.
-4. Schreibe eine kurze deutsche Anleitung: Einstellung am Gerät (Sitz, Polster, Griffe), 3–5 Ausführungsschritte, 2–3 typische Fehler.`;
+4. Schreibe eine kurze deutsche Anleitung: Einstellung am Gerät (Sitz, Polster, Griffe), 3–5 Ausführungsschritte, 2–3 typische Fehler.${machineHint(L)}`;
+}
+/* Zusatzangaben des Nutzers zum Foto (Übungsname, Hersteller, Griff, Höchstgewicht …) */
+function machineHint(L) {
+  const h = String((L && L.hint) || "").replace(/\s+/g, " ").trim().slice(0, 500);
+  return h ? `\nZusatzangaben des Nutzers zu diesem Gerät: „${h.replace(/[„“"]/g, "'")}“\nNutze sie für Übung, Muskel, Name und Gewichtsstufen. Sie haben Vorrang vor deiner Vermutung, außer das Foto widerspricht eindeutig; dann erwähne das in notes.` : "";
 }
 const MACHINE_JSON = `{"exercise":{"name":"Latziehen am Kabelzug","matches":"latpull","muscle":"back","secondary":{"biceps":0.5},"pattern":"vpull","kind":"c","compound":true,"equipment":"latpull","device":"gym80 3020 Rückenzugmaschine","rep_min":8,"rep_max":12,"setup":"Knierolle so, dass die Oberschenkel fest anliegen.","steps":["…"],"mistakes":["…"]},"weights":{"visible":true,"unit":"kg","steps":[5,10,15],"addons":[2.5],"note":"kurzer Hinweis"},"confidence":"hoch","notes":"max. 1 Satz"}`;
 function promptMachine(L) {
