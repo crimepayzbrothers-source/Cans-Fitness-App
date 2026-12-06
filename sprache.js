@@ -297,6 +297,65 @@ function parseMeal(text) {
   return {items, unknown};
 }
 
-const API = {FOODS, parseMeal, parsePart, splitParts};
+
+/* ---------- Sätze per Sprache: „80 Kilo, zehn Wiederholungen“, „100 mal 12“, „12 Wdh. mit 42,5“, „RIR 2“ ---------- */
+const N_UNIT = {null: 0, ein: 1, eins: 1, eine: 1, einen: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, "fünf": 5, sechs: 6, sieben: 7, acht: 8, neun: 9};
+const N_TEEN = {zehn: 10, elf: 11, "zwölf": 12, dreizehn: 13, vierzehn: 14, "fünfzehn": 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19};
+const N_TENS = {zwanzig: 20, "dreissig": 30, "dreißig": 30, vierzig: 40, "fünfzig": 50, sechzig: 60, siebzig: 70, achtzig: 80, neunzig: 90};
+function below100(w) {
+  if (w === "") return 0;
+  if (w in N_UNIT) return N_UNIT[w]; if (w in N_TEEN) return N_TEEN[w]; if (w in N_TENS) return N_TENS[w];
+  const i = w.indexOf("und"); if (i > 0) { const a = N_UNIT[w.slice(0, i) === "eins" ? "ein" : w.slice(0, i)], b = N_TENS[w.slice(i + 3)]; if (a && b) return a + b; }
+  return null;
+}
+/* Ein Zahlwort (0–999, auch „zweiundvierzigeinhalb“, „eineinhalb“) → Zahl oder null */
+function wordNum(word) {
+  let w = lc(word), half = 0;
+  if (w === "anderthalb") return 1.5; if (w === "halb" || w === "einhalb") return null;
+  if (w.endsWith("einhalb")) { half = .5; w = w.slice(0, -7); if (w === "") return null; }
+  let v;
+  const h = w.indexOf("hundert");
+  if (h >= 0) { const pre = w.slice(0, h), post = w.slice(h + 7).replace(/^und/, ""); const a = pre === "" ? 1 : N_UNIT[pre === "eins" ? "ein" : pre]; const b = below100(post); if (!a || b == null) return null; v = a * 100 + b; }
+  else { v = below100(w); if (v == null && w === "ein") v = 1; }
+  if (v == null) return null; return v + half;
+}
+const KG_W = ["kg", "kilo", "kilos", "kilogramm", "kilogram"], REP_W = ["wiederholungen", "wiederholung", "wdh", "wh", "reps", "rep", "wiederholer"], RIR_W = ["rir", "reserve", "im tank"];
+/* Text → {kg, reps, rir, save, text} (Felder null, wenn nicht genannt) */
+function parseSet(text) {
+  let s = lc(text).replace(/(\d)\s*[,.]\s*(\d)/g, "$1.$2").replace(/(\d)([a-zäöü])/g, "$1 $2").replace(/([a-zäöü])(\d)/g, "$1 $2")
+    .replace(/[×*]/g, " x ").replace(/[^\p{L}\p{N}.\s]/gu, " ").replace(/\.(?!\d)/g, " ").replace(/\s+/g, " ").trim();
+  const raw = s.split(" ").filter(Boolean), T = [];
+  for (const w of raw) {
+    if (/^\d+(\.\d+)?$/.test(w)) { T.push({n: parseFloat(w)}); continue; }
+    if (w.length > 3 && w.endsWith("mal") && wordNum(w.slice(0, -3)) != null) { T.push({n: wordNum(w.slice(0, -3))}, {w: "mal"}); continue; }
+    const n = wordNum(w); if (n != null) { T.push(["ein", "eine", "einen"].includes(w) ? {n, weak: true} : {n}); continue; }
+    if ((w === "einhalb" || w === "halb") && T.length && T[T.length - 1].n != null) { T[T.length - 1].n += .5; continue; }
+    if (w === "komma" && T.length && T[T.length - 1].n != null) { T.push({w: "komma"}); continue; }
+    T.push({w});
+  }
+  // „42 komma 5“ zusammenführen
+  for (let i = T.length - 2; i > 0; i--) if (T[i].w === "komma" && T[i - 1].n != null && T[i + 1] && T[i + 1].n != null) { T[i - 1].n = parseFloat(T[i - 1].n + "." + String(T[i + 1].n).replace(".", "")); T.splice(i, 2); }
+  const out = {kg: null, reps: null, rir: null, save: /\b(speichern|erledigt|fertig|gespeichert|eintragen)\b/.test(s), text: String(text || "").trim()};
+  const word = i => T[i] && T[i].w, used = new Set();
+  for (let i = 0; i < T.length; i++) {
+    if (T[i].n == null) continue; const nx = word(i + 1), pv = word(i - 1), n = T[i].n;
+    if (pv === "rir" || nx === "rir" || nx === "reserve" || (nx === "im" && word(i + 2) === "tank") || (nx === "in" && word(i + 2) === "reserve") || (REP_W.includes(nx) && ((word(i + 2) === "in" && word(i + 3) === "reserve") || (word(i + 2) === "im" && word(i + 3) === "tank")))) { if (out.rir == null && n <= 10) out.rir = Math.round(n); used.add(i); continue; }
+    if (KG_W.includes(nx) || (!T[i].weak && (pv === "gewicht" || pv === "mit" && out.kg == null && !REP_W.includes(nx)))) { if (out.kg == null) out.kg = n; used.add(i); continue; }
+    if (REP_W.includes(nx) || (nx === "mal" && !(T[i + 2] && T[i + 2].n != null))) { if (out.reps == null) out.reps = Math.round(n); used.add(i); continue; }
+    if ((nx === "x" || nx === "mal") && T[i + 2] && T[i + 2].n != null) { if (out.kg == null) out.kg = n; if (out.reps == null) out.reps = Math.round(T[i + 2].n); used.add(i); used.add(i + 2); i += 2; continue; }
+  }
+  const bare = T.map((t, i) => t.n != null && !t.weak && !used.has(i) ? t.n : null).filter(x => x != null);
+  for (const n of bare) {
+    if (out.kg == null && out.reps == null && bare.length >= 2) { out.kg = n; continue; }
+    if (out.kg != null && out.reps == null) { out.reps = Math.round(n); continue; }
+    if (out.reps != null && out.kg == null) { out.kg = n; continue; }
+    if (out.kg == null && out.reps == null) { if (n > 30 || n % 1) out.kg = n; else out.reps = n; }
+  }
+  if (out.reps != null && (out.reps < 0 || out.reps > 200)) out.reps = null;
+  if (out.kg != null && (out.kg < 0 || out.kg > 1000)) out.kg = null;
+  return out;
+}
+
+const API = {FOODS, parseMeal, parsePart, splitParts, parseSet, wordNum};
 if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Sprache = API;
 })(typeof window !== "undefined" ? window : this);
