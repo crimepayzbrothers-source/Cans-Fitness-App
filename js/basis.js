@@ -126,6 +126,19 @@ const eqSvg=(id,cls="")=>`<svg class="${cls}" viewBox="0 0 64 48" fill="none" st
 /* ---------- exercises & planning logic: planner.js ---------- */
 const PL=window.Planner;
 const EX=PL.EX, EXMAP=PL.EXMAP, hasNeed=PL.hasNeed;
+/* ---------- Fotos (Geräte, eigene Übungen) ----------
+   Große Bilder liegen in IndexedDB ("cans-media"), weil localStorage nur wenige MB fasst.
+   Kleine Vorschaubilder (ca. 10 KB) stehen in M.photos[exId].thumb und sind dadurch sofort da. */
+const Media={_db:null,
+ open(){return this._db||(this._db=new Promise((res,rej)=>{try{if(!window.indexedDB)return rej(new Error("Kein Fotospeicher"));const r=indexedDB.open("cans-media",1);r.onupgradeneeded=()=>r.result.createObjectStore("photos");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}))},
+ async _tx(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction("photos",mode),q=fn(t.objectStore("photos"));t.oncomplete=()=>res(q&&"result"in q?q.result:undefined);t.onerror=t.onabort=()=>rej(t.error||new Error("Fotospeicher-Fehler"))})},
+ put(id,blob){return this._tx("readwrite",s=>s.put(blob,id))},
+ get(id){return this._tx("readonly",s=>s.get(id))},
+ del(id){return this._tx("readwrite",s=>s.delete(id))}};
+const blobToDataURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
+async function dataURLToBlob(u){return(await fetch(u)).blob()}
+/* Eigene Übungen und Gewichtsstufen in das Übungsverzeichnis übernehmen (vor jedem Zugriff auf den Plan nötig) */
+function applyCustom(){PL.setCustom(M.custom||[]);PL.setStacks(M.stacks||{})}
 const MUS=Object.fromEntries(Object.entries(PL.PAT).map(([k,v])=>[k,PL.MUSN[v[0]]]));
 function mainEq(ex){if(!ex||!ex.need)return"";return ex.need.split("+")[0].split("|")[0]}
 /* Verfügbare Geräte = eigene Auswahl + Geräte, die über gewählte Hersteller-Modelle (gym80) abgedeckt sind */
@@ -138,7 +151,7 @@ function myEquipment(){return[...new Set([...(M.equipment||[]),...viaModels()])]
 function planEquip(){const o=M.plan&&M.plan.opts;return o&&o.loc==="home"?(M.homeEquipment||[]):myEquipment()}
 /* Übungen, für die ein Gerät gebraucht wird (direkt oder als Ersatz, z. B. Kabelzug für hohen/tiefen Zug) */
 function exForEq(id){return EX.filter(x=>{const t=(x.need||"").split(/[+|]/);return t.includes(id)||t.some(k=>(PL.IMPLIED[k]||[]).includes(id))})}
-function availEx(){const s=new Set(planEquip());const bad=new Set(((M.plan&&M.plan.opts&&M.plan.opts.injuries)||[]).flatMap(k=>PL.INJ[k]||[]));const ex=new Set((M.prefs&&M.prefs.excluded)||[]);return EX.filter(e=>hasNeed(e.need,s)&&!bad.has(e.id)&&!ex.has(e.id))}
+function availEx(){const s=new Set(planEquip());const bad=new Set(((M.plan&&M.plan.opts&&M.plan.opts.injuries)||[]).flatMap(k=>PL.INJ[k]||[]));const ex=new Set((M.prefs&&M.prefs.excluded)||[]);return EX.filter(e=>!e.hidden&&hasNeed(e.need,s)&&!bad.has(e.id)&&!ex.has(e.id))}
 
 /* ---------- basic foods (per 100 g, typical values) ---------- */
 const BASICS=[

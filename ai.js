@@ -75,8 +75,9 @@ async function httpError(r) {
   return err("http", `Fehler ${r.status}. ${detail}`, r.status);
 }
 
-/* Anfrage an den Anbieter. imageB64 = JPEG ohne data:-Präfix, oder null für einen reinen Text-Test. */
+/* Anfrage an den Anbieter. imageB64 = JPEG ohne data:-Präfix (auch als Liste mehrerer Fotos), oder null für reinen Text. */
 async function ask(cfg, text, imageB64, fetchImpl, timeoutMs) {
+  const imgs = (Array.isArray(imageB64) ? imageB64 : [imageB64]).filter(Boolean);   // ein oder mehrere Fotos
   const base = fetchImpl || root.fetch.bind(root);
   const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
   let timedOut = false;
@@ -86,7 +87,7 @@ async function ask(cfg, text, imageB64, fetchImpl, timeoutMs) {
   let r;
   try {
     if (cfg.provider === "gemini") {
-      const parts = [{text}]; if (imageB64) parts.push({inline_data: {mime_type: "image/jpeg", data: imageB64}});
+      const parts = [{text}]; imgs.forEach(b => parts.push({inline_data: {mime_type: "image/jpeg", data: b}}));
       // Bei Überlastung: kurz warten und erneut versuchen, dann auf das leichtere Modell ausweichen
       const tries = [model, model, ...GEMINI_FALLBACK.filter(m => m !== model)];
       let lastErr = null;
@@ -107,7 +108,7 @@ async function ask(cfg, text, imageB64, fetchImpl, timeoutMs) {
       return t;
     }
     if (cfg.provider === "openai") {
-      const content = [{type: "text", text}]; if (imageB64) content.push({type: "image_url", image_url: {url: "data:image/jpeg;base64," + imageB64, detail: "high"}});
+      const content = [{type: "text", text}]; imgs.forEach(b => content.push({type: "image_url", image_url: {url: "data:image/jpeg;base64," + b, detail: "high"}}));
       r = await f("https://api.openai.com/v1/chat/completions", {
         method: "POST", headers: {"content-type": "application/json", "authorization": "Bearer " + cfg.key},
         body: JSON.stringify({model, messages: [{role: "user", content}], response_format: {type: "json_object"}})
@@ -117,7 +118,7 @@ async function ask(cfg, text, imageB64, fetchImpl, timeoutMs) {
       return j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     }
     if (cfg.provider === "anthropic") {
-      const content = []; if (imageB64) content.push({type: "image", source: {type: "base64", media_type: "image/jpeg", data: imageB64}}); content.push({type: "text", text});
+      const content = []; imgs.forEach(b => content.push({type: "image", source: {type: "base64", media_type: "image/jpeg", data: b}})); content.push({type: "text", text});
       r = await f("https://api.anthropic.com/v1/messages", {
         method: "POST", headers: {"content-type": "application/json", "x-api-key": cfg.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true"},
         body: JSON.stringify({model, max_tokens: 1500, messages: [{role: "user", content}]})
@@ -164,6 +165,71 @@ async function analyzeText(cfg, desc, fetchImpl) {
   return normalize(extractJSON(text));
 }
 
+/* ---------- Trainingsgerät per Foto ----------
+   Fotos vom Gerät und vom Gewichtsblock → Übung, Muskeln, Anleitung und ALLE ablesbaren Gewichtsstufen.
+   Die Antwort muss aus den mitgeschickten Listen der App wählen, damit sie sicher zugeordnet werden kann. */
+function machineRules(L) {
+  return `Muskel-Schlüssel (für muscle und secondary): ${Object.entries(L.muscles).map(([k, v]) => k + "=" + v).join(", ")}
+Bewegungsmuster (pattern): ${L.patterns.join(", ")}
+Geräteart (kind): m=Maschine mit Steckgewicht, c=Kabelzug, pl=Maschine mit Hantelscheiben, bb=Langhantel, db=Kurzhantel, bw=Körpergewicht
+Gerätetypen der App (equipment, id=Name): ${L.equipment.map(([k, v]) => k + "=" + v).join("; ")}
+Vorhandene Übungen der App (matches, id=Name): ${L.exercises.map(([k, v]) => k + "=" + v).join("; ")}
+Aufgabe:
+1. Erkenne das Gerät (Hersteller, Modell oder Nummer, falls ein Schild lesbar ist) und die Übung, für die es gebaut ist.
+2. Wenn eine vorhandene Übung der App passt, setze matches auf deren id, sonst null. Wähle equipment aus der Liste oder null.
+3. Gewichtsstufen: Lies auf dem Gewichtsblock (Steckgewicht) ALLE aufgedruckten Werte von oben bis unten ab, in Einheit des Aufdrucks.
+   Nicht die Stiftposition bestimmen. Zusatzgewichte (z. B. kleine 2,5-kg-Aufsteckgewichte oder ein Schiebegewicht) gehören in addons.
+   Sind die Werte nicht lesbar, setze weights.visible auf false und steps auf [], statt zu raten.
+4. Schreibe eine kurze deutsche Anleitung: Einstellung am Gerät (Sitz, Polster, Griffe), 3–5 Ausführungsschritte, 2–3 typische Fehler.`;
+}
+const MACHINE_JSON = `{"exercise":{"name":"Latziehen am Kabelzug","matches":"latpull","muscle":"back","secondary":{"biceps":0.5},"pattern":"vpull","kind":"c","compound":true,"equipment":"latpull","device":"gym80 3020 Rückenzugmaschine","rep_min":8,"rep_max":12,"setup":"Knierolle so, dass die Oberschenkel fest anliegen.","steps":["…"],"mistakes":["…"]},"weights":{"visible":true,"unit":"kg","steps":[5,10,15],"addons":[2.5],"note":"kurzer Hinweis"},"confidence":"hoch","notes":"max. 1 Satz"}`;
+function promptMachine(L) {
+  return `Du bist erfahrener Fitnesstrainer. Auf den Fotos ist ein Trainingsgerät im Studio, eventuell auch sein Gewichtsblock.
+${machineRules(L)}
+Antworte NUR mit JSON in genau diesem Format, ohne weiteren Text:
+${MACHINE_JSON}
+"confidence" ist "hoch", "mittel" oder "niedrig". Alles auf Deutsch.`;
+}
+/* Für die ChatGPT- oder Gemini-App: Kurzfassung für dich + kopierbarer Datenblock */
+function promptChatMachine(L) {
+  return `Analysiere das angehängte Foto meines Trainingsgeräts (und ggf. das Foto vom Gewichtsblock) für meine Fitness-App.
+${machineRules(L)}
+Antworte in genau zwei Teilen:
+TEIL 1: Zwei Sätze: welches Gerät und welche Übung, und welche Gewichtsstufen du ablesen konntest.
+TEIL 2: Ein Codeblock mit der Sprache json, exakt in diesem Format:
+\`\`\`json
+${MACHINE_JSON}
+\`\`\`
+Kein weiterer Text nach dem Codeblock.`;
+}
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function normalizeMachine(obj, L) {
+  const e = (obj && obj.exercise) || {}, w = (obj && obj.weights) || {};
+  const mus = L && L.muscles ? L.muscles : {}, okM = k => !L || k in mus;
+  const exIds = new Set(L ? L.exercises.map(x => x[0]) : []), eqIds = new Set(L ? L.equipment.map(x => x[0]) : []), pats = new Set(L ? L.patterns : []);
+  const sec = {}; Object.entries(e.secondary || {}).forEach(([k, v]) => { const n = parseFloat(String(v).replace(",", ".")); if (okM(k) && n > 0) sec[k] = clamp(Math.round(n * 10) / 10, .1, 1); });
+  let rmin = parseInt(e.rep_min) || 8, rmax = parseInt(e.rep_max) || 12; rmin = clamp(rmin, 1, 30); rmax = clamp(Math.max(rmax, rmin), rmin, 40);
+  const list = a => (Array.isArray(a) ? a : []).map(x => String(x).trim()).filter(Boolean).slice(0, 8).map(x => x.slice(0, 240));
+  const nums = a => (Array.isArray(a) ? a : []).map(x => parseFloat(String(x).replace(",", "."))).filter(x => isFinite(x) && x > 0 && x < 1000);
+  return {
+    name: String(e.name || "Eigene Übung").slice(0, 60),
+    matches: e.matches && (!L || exIds.has(e.matches)) ? e.matches : null,
+    muscle: okM(e.muscle) && e.muscle ? e.muscle : "back", secondary: sec,
+    pattern: e.pattern && (!L || pats.has(e.pattern)) ? e.pattern : "custom",
+    kind: ["m", "c", "pl", "bb", "db", "bw", "kb"].includes(e.kind) ? (e.kind === "pl" ? "m" : e.kind) : "m",
+    compound: !!e.compound, equipment: e.equipment && (!L || eqIds.has(e.equipment)) ? e.equipment : null,
+    device: String(e.device || "").slice(0, 80), repMin: rmin, repMax: rmax,
+    setup: String(e.setup || "").slice(0, 300), steps: list(e.steps), mistakes: list(e.mistakes),
+    weights: {visible: w.visible !== false && nums(w.steps).length > 0, unit: w.unit === "lbs" ? "lbs" : "kg", steps: nums(w.steps), addons: nums(w.addons).filter(a => a < 50), note: String(w.note || "").slice(0, 200)},
+    conf: ["hoch", "mittel", "niedrig"].includes(obj && obj.confidence) ? obj.confidence : "mittel",
+    notes: String((obj && obj.notes) || "").slice(0, 300)
+  };
+}
+async function analyzeMachine(cfg, images, L, fetchImpl) {
+  const text = await ask(cfg, promptMachine(L), images, fetchImpl, 90000);
+  return normalizeMachine(extractJSON(text), L);
+}
+
 async function analyzeMeal(cfg, imageB64, hint, fetchImpl) {
   const text = await ask(cfg, prompt(hint), imageB64, fetchImpl, 90000);
   return normalize(extractJSON(text));
@@ -174,6 +240,6 @@ async function testConnection(cfg, fetchImpl) {
   return true;
 }
 
-const API = {PROVIDERS, prompt, promptChat, promptText, promptChatText, extractJSON, normalize, ask, analyzeMeal, analyzeText, testConnection};
+const API = {PROVIDERS, prompt, promptChat, promptText, promptChatText, extractJSON, normalize, ask, analyzeMeal, analyzeText, testConnection, promptMachine, promptChatMachine, normalizeMachine, analyzeMachine};
 if (typeof module !== "undefined" && module.exports) module.exports = API; else root.AI = API;
 })(typeof window !== "undefined" ? window : this);

@@ -176,5 +176,26 @@ console.log("Aufwärmsätze:", wuBad.length ? "FEHLER " + wuBad.slice(0, 6) : "o
   // Alkohol (7 kcal/g) steckt nicht in den Makros, daher Bier und Wein ausgenommen
   const badVals = S.FOODS.filter(f => !["Bier", "Wein"].includes(f.name) && (!(f.kcal >= 0 && f.kcal <= 900) || Math.abs(f.p * 4 + f.c * 4 + f.f * 9 - f.kcal) > Math.max(25, f.kcal * .2))); if (badVals.length) bad.push("Nährwerte unstimmig: " + badVals.map(f => f.name).join(", "));
   console.log("Sprache:", bad.length ? "FEHLER\n  " + bad.join("\n  ") : `ok (${S.FOODS.length} Lebensmittel, ${cases.length} Sätze)`); if (bad.length) fails++; }
+// Gewichtsstufen und eigene Übungen
+{ const tg = {repMin: 8, repMax: 12, rir: 2, sets: 3}, bad = [];
+  P.setStacks({latpull: P.stackFrom([5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60], [2.5])});
+  const st = P.EXMAP.latpull.stack, on = v => st.includes(v);
+  const r1 = P.recommend("latpull", tg, [{sets: [{kg: 50, reps: 12, rir: 2}, {kg: 50, reps: 12, rir: 2}, {kg: 50, reps: 12, rir: 2}]}], {});
+  if (r1.kg !== 52.5) bad.push("Steigerung mit Zusatzgewicht " + r1.kg);
+  const r2 = P.recommend("latpull", tg, [{sets: [{kg: 50, reps: 5, rir: 0}, {kg: 50, reps: 5, rir: 0}]}], {}); if (!on(r2.kg) || r2.kg >= 50) bad.push("Abstufung " + r2.kg);
+  const r3 = P.recommend("latpull", tg, [{sets: [{kg: 50, reps: 12, rir: 2}]}], {deload: true}); if (!on(r3.kg)) bad.push("Deload nicht auf Stufe " + r3.kg);
+  for (const [kg, reps, rir] of [[30, 16, 2], [30, 5, 0], [42.5, 14, 3], [60, 15, 2]]) { const n = P.nextSetKg("latpull", tg, {kg, reps, rir}); if (n && !on(n.kg)) bad.push(`Folgesatz ${kg}×${reps} → ${n.kg} nicht auf Stufe`); }
+  const top = P.recommend("latpull", tg, [{sets: [{kg: 62.5, reps: 12, rir: 2}, {kg: 62.5, reps: 12, rir: 2}]}], {}); if (top.kind !== "reps") bad.push("Höchste Stufe: " + top.kind);
+  if (P.warmupSets(P.EXMAP.latpull, 50).some(w => !on(w.kg))) bad.push("Aufwärmen nicht auf Stufen");
+  if (JSON.stringify(P.stackFrom([10, 20], [], "lbs")) !== "[4.5,9.1]") bad.push("Pfund-Umrechnung");
+  P.setStacks({}); if (P.EXMAP.latpull.stack) bad.push("Stufen nicht entfernt");
+  const r0 = P.recommend("latpull", tg, [{sets: [{kg: 50, reps: 12, rir: 2}, {kg: 50, reps: 12, rir: 2}]}], {}); if (r0.kg !== 52.5) bad.push("ohne Stufen verändert " + r0.kg);
+  P.setCustom([{id: "cx_t", n: "Testgerät", m: "chest", s: {triceps: .5, xyz: 1}, pat: "hpush", kind: "m", c: 1}]);
+  if (!P.EXMAP.cx_t || P.EXMAP.cx_t.s.xyz || !P.recommend("cx_t", tg, [{sets: [{kg: 40, reps: 10}]}], {}).text) bad.push("eigene Übung");
+  if (profiles.some(([, o]) => P.generate(o).days.some(d => d.items.some(i => i.ex === "cx_t")))) bad.push("Planer wählt eigene Übung selbst");
+  P.setCustom([]); if (P.EXMAP.cx_t || P.EX.some(e => e.custom)) bad.push("eigene Übung nicht entfernt");
+  const mg = P.mergeData({M: {custom: [{id: "a", n: "A"}], stacks: {x: [1]}, photos: {}}}, {M: {custom: [{id: "a", n: "A2"}, {id: "b", n: "B"}], stacks: {x: [2], y: [3]}, photos: {b: {id: "ph"}}}}).data.M;
+  if (mg.custom.length !== 2 || mg.custom[0].n !== "A" || mg.stacks.x[0] !== 1 || !mg.stacks.y || !mg.photos.b) bad.push("Zusammenführen eigener Übungen");
+  console.log("Gewichtsstufen/eigene Übungen:", bad.length ? "FEHLER " + bad.join("; ") : "ok"); if (bad.length) fails++; }
 console.log(fails ? `\n${fails} Profile mit Problemen` : "\nAlle Profile ohne Befund");
 

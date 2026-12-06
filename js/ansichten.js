@@ -60,7 +60,7 @@ function bodySvg(set,sec,cls){
  </svg>`;
 }
 const thumb=(ms,cls)=>`<div class="thumb ${cls||""}">${bodySvg(new Set(ms),null,"mini")}</div>`;
-const exFig=(ex,cls)=>ex&&window.Figure?Figure.svg(ex.id,1,new Set([ex.m]),new Set(Object.keys(ex.s||{})),cls||"exthumb"):eqSvg(mainEq(ex),"eqthumb");
+const exFig=(ex,cls)=>photoThumb(ex)||(ex&&window.Figure?Figure.svg(ex.id,1,new Set([ex.m]),new Set(Object.keys(ex.s||{})),cls||"exthumb"):eqSvg(mainEq(ex),"eqthumb"));
 /* tap=1: Vorschaubild öffnet die Anleitung mit Animation */
 const tapAttr=ex=>ex?` data-act="exInfo" data-id="${ex.id}" role="button" tabindex="0" aria-label="Anleitung: ${esc(ex.n)}"`:"";
 const exThumb=(ex,tap)=>`<div class="thumb${tap?" tap":""}"${tap?tapAttr(ex):""}>${exFig(ex)}</div>`;
@@ -147,8 +147,9 @@ function planMain(){
 function libView(){
  const q=(UI.libQ||"").toLowerCase();const s=new Set(myEquipment());const groups={};const fm=UI.libM||"";if(UI.libAvail==null)UI.libAvail=s.size>0;const fa=!!UI.libAvail;
  const musOpts=[...new Set(EX.map(e=>e.m))];
- EX.filter(e=>(!q||e.n.toLowerCase().includes(q)||PL.MUSN[e.m].toLowerCase().includes(q)||(e.need||"").split(/[+|]/).some(t=>EQMAP[t]&&EQMAP[t].n.toLowerCase().includes(q)))&&(!fm||e.m===fm||Object.keys(e.s).includes(fm))&&(!fa||hasNeed(e.need,s))).forEach(e=>(groups[PL.MUSN[e.m]]=groups[PL.MUSN[e.m]]||[]).push(e));
- return`<input type="search" id="libQ" placeholder="Übung, Muskel oder Gerät suchen" value="${esc(UI.libQ||"")}" autocomplete="off">
+ EX.filter(e=>!e.hidden&&(!q||e.n.toLowerCase().includes(q)||PL.MUSN[e.m].toLowerCase().includes(q)||(e.need||"").split(/[+|]/).some(t=>EQMAP[t]&&EQMAP[t].n.toLowerCase().includes(q)))&&(!fm||e.m===fm||Object.keys(e.s).includes(fm))&&(!fa||hasNeed(e.need,s))).forEach(e=>(groups[PL.MUSN[e.m]]=groups[PL.MUSN[e.m]]||[]).push(e));
+ return`<button class="btn primary block" data-act="gearNew">📷 Übung per Foto vom Gerät anlegen</button>
+ <input type="search" id="libQ" placeholder="Übung, Muskel oder Gerät suchen" value="${esc(UI.libQ||"")}" autocomplete="off">
  <div class="row"><select id="libM" aria-label="Nach Muskel filtern" class="grow"><option value="">Alle Muskeln</option>${musOpts.map(m=>`<option value="${m}" ${m===fm?"selected":""}>${PL.MUSN[m]}</option>`).join("")}</select><button class="chip ${fa?"on":""}" data-act="libAvail">Nur meine Geräte</button></div>
  <div class="small muted">${EX.length} Übungen · ${EX.filter(e=>hasNeed(e.need,s)).length} mit deinen Studio-Geräten möglich</div>
  <div id="libList">${Object.entries(groups).map(([g,l])=>`<div class="lbl" style="padding-top:10px">${g}</div><div class="card list" style="padding:4px 12px">${l.map(e=>{const ok=hasNeed(e.need,s);return`<button class="li" data-act="exInfo" data-id="${e.id}" style="${ok?"":"opacity:.45"}">${exThumb(e)}<div class="n"><div>${esc(e.n)}</div><div class="small muted">${ok?(bestSet(e.id)?`Bestleistung ${fmt(bestSet(e.id).kg,1)} kg × ${bestSet(e.id).reps}`:"noch nicht trainiert"):"Gerät fehlt im Studio"}</div></div>${svgI.chev}</button>`}).join("")}</div>`).join("")}</div>`;
@@ -476,22 +477,27 @@ function exInfoSheet(exId,tab){
  const slow=!!SH.slow,mode=SH.figMode||"play";
  let body="";
  const d3=use3d(),view=SH.view3d||"angle";
- if(t==="ov")body=`<div class="card exanim${d3?" is3d":""}" id="exAnim"></div>
+ const ph=exPhoto(ex.id),fig=!ph||SH.showFig;
+ if(t==="ov")body=`${ph?photoBlock(ex):""}${ph&&!ex.custom?`<button class="linkbtn" data-act="figToggle">${SH.showFig?"Animation ausblenden":"Animation anzeigen"}</button>`:""}${fig&&!ex.custom?`<div class="card exanim${d3?" is3d":""}" id="exAnim"></div>
   <div class="animctl"><div class="seg" style="min-width:96px"><button class="${d3?"on":""}" data-act="figDim" data-v="3d">3D</button><button class="${d3?"":"on"}" data-act="figDim" data-v="2d">2D</button></div>${[["play","▶ Abspielen"],["slow","🐢 Zeitlupe"],["start","Start"],["end","Ende"]].map(([k,l])=>`<button class="chip ${(k==="slow"?slow&&mode==="play":k===mode&&!(k==="play"&&slow))?"on":""}" data-act="figMode" data-v="${k}">${l}</button>`).join("")}</div>
   ${d3?`<div class="animctl">${[["side","Seite"],["angle","Schräg"],["front","Vorne"],["back","Hinten"]].map(([k,l])=>`<button class="chip ${view===k?"on":""}" data-act="view3d" data-v="${k}">${l}</button>`).join("")}</div><div class="small muted" style="text-align:center">Mit dem Finger auf der Figur ziehen, um sie zu drehen.</div>
   <button class="btn ghost block" data-act="makeVideo">🎬 Video erstellen (2 Wiederholungen)</button><div id="vidBox"></div>`:""}
+  `:""}
   <div class="small muted" style="text-align:center"><span class="legend red"></span> Zielmuskel: ${PL.MUSN[ex.m]}${sec.size?` &nbsp; <span class="legend sec"></span> hilft mit: ${[...sec].map(m=>PL.MUSN[m]).join(", ")}`:""}</div>
   ${FIG_NOTE[ex.id]?`<div class="hint">${esc(FIG_NOTE[ex.id])}</div>`:""}
   ${(()=>{const dv=deviceFor(ex.id),key=(dv&&dv.eq)||mainEq(ex),st=SETUP[key];if(!dv&&!st)return"";return`<div class="card howto"><div class="lbl acc">Einstellung am Gerät</div>${dv?`<div class="small"><b>${esc(dv.label)}</b>${dv.brand?` · ${esc(dv.brand)}`:""}${dv.more?` <span class="muted">(+${dv.more} weitere passende Modelle gewählt)</span>`:""}</div>`:`<div class="small muted">Gerät nicht in deiner Auswahl – Hinweise gelten allgemein.</div>`}${st?`<ul class="cues">${st.map(c=>`<li>${c}</li>`).join("")}</ul>`:""}${dv&&dv.model?`<div class="small muted">Modelle unterscheiden sich im Detail – Einstellmarken am Gerät beachten.</div>`:""}</div>`})()}
-  <div class="card howto"><div class="lbl acc">So geht's</div><ol class="cues">${(CUES_ID[ex.id]||CUES[ex.pat]||[]).map(c=>`<li>${c}</li>`).join("")}</ol></div>
-  ${MISTAKES[ex.pat]?`<div class="card howto"><div class="lbl" style="color:var(--warn)">Häufige Fehler</div><ul class="cues err">${MISTAKES[ex.pat].map(c=>`<li>${c}</li>`).join("")}</ul></div>`:""}
+  ${ex.custom&&(ex.device||ex.setup)?`<div class="card howto"><div class="lbl acc">Einstellung am Gerät</div>${ex.device?`<div class="small"><b>${esc(ex.device)}</b></div>`:""}${ex.setup?`<div class="small">${esc(ex.setup)}</div>`:""}</div>`:""}
+  ${(()=>{const cu=ex.custom&&ex.how&&ex.how.length?ex.how.map(esc):(CUES_ID[ex.id]||CUES[ex.pat]||[]);return cu.length?`<div class="card howto"><div class="lbl acc">So geht's</div><ol class="cues">${cu.map(c=>`<li>${c}</li>`).join("")}</ol></div>`:""})()}
+  ${(()=>{const mi=ex.custom&&ex.mistakes&&ex.mistakes.length?ex.mistakes.map(esc):MISTAKES[ex.pat];return mi?`<div class="card howto"><div class="lbl" style="color:var(--warn)">Häufige Fehler</div><ul class="cues err">${mi.map(c=>`<li>${c}</li>`).join("")}</ul></div>`:""})()}
+  ${stackCard(ex)}
+  ${ex.custom?`<button class="btn ghost block" data-act="customHide" data-id="${ex.id}" style="color:var(--kcal)">Eigene Übung entfernen</button>`:""}
   <div class="small muted">${BREATH} Tempo: etwa 2 Sekunden absenken, kontrolliert hoch. Den Satz beenden, wenn noch so viele saubere Wiederholungen gehen würden, wie dein RIR-Ziel sagt.</div>`;
  if(t==="mus")body=`<div class="card" style="display:flex;justify-content:center;padding:16px">${bodySvg(prim,sec,"big")}</div><div class="small"><span class="legend red"></span> Primär: ${PL.MUSN[ex.m]} ${sec.size?`<br><span class="legend sec"></span> Sekundär: ${[...sec].map(m=>PL.MUSN[m]).join(", ")}`:""}</div>`;
  if(t==="hist")body=`${best?`<div class="card row"><div class="grow"><div class="lbl">Deine Bestleistung</div><div class="num" style="font-size:24px">${fmt(best.kg,1)} kg × ${best.reps} Wdh.</div><div class="small muted">1RM ca. ${fmt(best.v,1)} kg</div></div><span class="small muted">${new Date(best.date+"T12:00:00").toLocaleDateString("de-DE")}</span></div>`:`<div class="empty small">Noch keine Daten für diese Übung.</div>`}
   ${hist.length?`<div class="lbl">Letzte Einheiten</div><div class="card" style="padding:4px 14px">${hist.map(h=>`<div class="kv"><span class="muted">${dayLabel(h.date)}</span><span class="num">${setsTxt(h.sets)}</span></div>`).join("")}</div>`:""}`;
  const back=SH.backItem&&M.plan&&M.plan.days[SH.backItem[0]]?`<button class="btn ghost block" data-act="item" data-d="${SH.backItem[0]}" data-i="${SH.backItem[1]}">‹ Zurück zur Übung im Plan</button>`:"";
  openSheet(`${sheetHd(esc(ex.n))}<div class="stack">${segBar(t,[["ov","Anleitung"],["mus","Muskeln"],["hist","Verlauf"]],"exTab")}${body}${back}</div>`,SH);
- if(t==="ov")drawFig();else{if(window.Figure)Figure.stop();stop3d()}
+ if(t==="ov"&&fig&&!ex.custom)drawFig();else{if(window.Figure)Figure.stop();stop3d()}
 }
 /* 3D-Ansicht (figure3d.js + three.js) wird erst beim ersten Öffnen geladen; ohne WebGL bleibt die 2D-Grafik */
 let FIG3=null,F3P=null,F3TOK=0,NO3D=false;

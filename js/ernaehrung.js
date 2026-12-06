@@ -3,7 +3,7 @@
 /* ---------- sheet ---------- */
 let SH=null;
 function openSheet(html,ctx){SH=ctx||{};$("#sheet").innerHTML=`<div class="grab"></div>`+html;$("#sheetwrap").hidden=false;document.body.style.overflow="hidden"}
-function closeSheet(){voiceStop(false);stopLiveScan();if(window.Figure)Figure.stop();stop3d();clearVideo();$("#sheetwrap").hidden=true;$("#sheet").innerHTML="";SH=null;document.body.style.overflow=""}
+function closeSheet(){voiceStop(false);freePhotoUrls();stopLiveScan();if(window.Figure)Figure.stop();stop3d();clearVideo();$("#sheetwrap").hidden=true;$("#sheet").innerHTML="";SH=null;document.body.style.overflow=""}
 $("#sheetwrap").addEventListener("click",e=>{if(e.target.id==="sheetwrap")closeSheet()});
 const sheetHd=t=>`<div class="sheethd"><h2 class="grow">${t}</h2><button class="iconbtn" data-act="close" aria-label="Schließen">✕</button></div>`;
 

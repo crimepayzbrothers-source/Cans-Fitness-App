@@ -17,6 +17,24 @@ document.addEventListener("click",e=>{
  case"aiCam":$("#aiCamIn").click();break;
  case"aiGal":$("#aiGalIn").click();break;
  case"aiRetry":SH.ai=null;renderTab();break;
+ case"gearNew":gearSheet(d.id||null);break;
+ case"gearCam":SH.gear.slot=+d.i;$("#gearCamIn").click();break;
+ case"gearGal":SH.gear.slot=+d.i;$("#gearGalIn").click();break;
+ case"gearClr":SH.gear.imgs[+d.i]=null;gearRender();break;
+ case"gearAi":gearAi();break;
+ case"gearBridge":SH.gear.step="bridge";gearRender();break;
+ case"gearBack":SH.gear.step="cap";gearRender();break;
+ case"gearManual":SH.gear.res=SH.gear.res||{};SH.gear.step="form";gearRender();break;
+ case"gearSend":gearSend(d.app==="gemini"?"gemini":"chatgpt");break;
+ case"gearPaste":{(async()=>{let t="";try{t=await navigator.clipboard.readText()}catch(e){}if(!t){const ta=$("#gearIn");t=ta?ta.value:""}if(!t){toast("Zwischenablage ist leer. Bitte den Datenblock kopieren oder ins Feld einfügen.");return}gearParse(t)})();break}
+ case"gearMode":gearKeep();SH.gear.mode=d.v;gearRender();break;
+ case"gearSave":gearSave();break;
+ case"figToggle":SH.showFig=!SH.showFig;exInfoSheet(SH.exInfo,"ov");break;
+ case"stEdit":SH.stEdit=d.id;exInfoSheet(d.id,"ov");break;
+ case"stCancel":{const id=SH.stEdit;SH.stEdit=null;exInfoSheet(id,"ov");break}
+ case"stSave":{const v=parseStack(($("#stIn")||{}).value);M.stacks=M.stacks||{};if(v.length)M.stacks[d.id]=v;else delete M.stacks[d.id];applyCustom();persist("main");SH.stEdit=null;exInfoSheet(d.id,"ov");toast(v.length?`${v.length} Gewichtsstufen gespeichert`:"Stufen entfernt");break}
+ case"stDel":M.stacks&&delete M.stacks[d.id];applyCustom();persist("main");SH.stEdit=null;exInfoSheet(d.id,"ov");break;
+ case"customHide":{const c=(M.custom||[]).find(x=>x.id===d.id);if(c)openConfirm(`„${c.n}“ aus Bibliothek und Plan entfernen? Dein Verlauf bleibt erhalten.`,"Entfernen",()=>customHide(d.id));break}
  case"vMic":voiceStart();break;
  case"vDone":voiceStop(true);break;
  case"vCancel":voiceStop(false);break;
@@ -187,7 +205,7 @@ document.addEventListener("click",e=>{
  case"plBar":{M.plates=Object.assign(plateCfg(),{[d.t]:+d.v});persist("main");const kg=num(($("#plKg")||{}).value);plateSheet(SH.plates,kg);break}
  case"plHave":{const c=plateCfg(),v=+d.v;let h=c.have.includes(v)?c.have.filter(x=>x!==v):[...c.have,v];if(!h.length){toast("Mindestens eine Scheibe muss vorhanden sein.");break}M.plates=Object.assign(c,{have:h});persist("main");const kg=num(($("#plKg")||{}).value);plateSheet(SH.plates,kg);break}
  case"exMenu":{const ei=+d.ei;SH={ei};const ex=M.active.exercises[ei];const cur=EXMAP[ex.ex];const alts=availEx().filter(e=>cur&&e.pat===cur.pat&&e.id!==cur.id);
-  openSheet(`${sheetHd(esc(cur?cur.n:ex.ex))}<div class="stack">${alts.length?`<div class="lbl">Heute tauschen gegen</div><div class="list">${alts.map(a=>`<button class="li" data-act="wSwap" data-id="${a.id}">${exMini(a)}<div class="n">${esc(a.n)}</div></button>`).join("")}</div>`:""}<button class="btn ghost block" data-act="wSwapAny">Durch beliebige Übung ersetzen</button>${M.active.exercises.length>1?`<button class="btn ghost block" data-act="wSortOn">↕ Reihenfolge ändern (Ziehen)</button>`:""}${M.active.exercises.length>1?`<div class="row"><button class="btn ghost grow" data-act="wMv" data-n="-1" ${ei===0?"disabled":""}>↑ Nach oben</button><button class="btn ghost grow" data-act="wMv" data-n="1" ${ei===M.active.exercises.length-1?"disabled":""}>↓ Nach unten</button></div><div class="small muted">Gilt nur für dieses Training. Die Reihenfolge im Plan änderst du in der Einheit unter „Reihenfolge ändern“.</div>`:""}${M.active.exercises.length>1?(ex.ss&&ssInfo(M.active,ei)?`<button class="btn ghost block" data-act="ssOff" data-ei="${ei}">Aus Supersatz lösen</button>`:ei<M.active.exercises.length-1?`<button class="btn ghost block" data-act="ssOn" data-ei="${ei}">Supersatz mit „${esc(EXMAP[M.active.exercises[ei+1].ex].n)}“</button>`:""):""}${cur&&PL.barFor(cur)?`<button class="btn ghost block" data-act="plates" data-ei="${ei}">Scheibenrechner</button>`:""}<button class="btn ghost block" data-act="rmSet">Letzten Satz entfernen</button><button class="btn danger block" data-act="rmWEx">Übung entfernen</button></div>`,SH);break}
+  openSheet(`${sheetHd(esc(cur?cur.n:ex.ex))}<div class="stack">${alts.length?`<div class="lbl">Heute tauschen gegen</div><div class="list">${alts.map(a=>`<button class="li" data-act="wSwap" data-id="${a.id}">${exMini(a)}<div class="n">${esc(a.n)}</div></button>`).join("")}</div>`:""}<button class="btn ghost block" data-act="wSwapAny">Durch beliebige Übung ersetzen</button><button class="btn ghost block" data-act="gearNew" data-id="${ex.ex}">📷 Foto & Gewichtsstufen hinterlegen</button>${M.active.exercises.length>1?`<button class="btn ghost block" data-act="wSortOn">↕ Reihenfolge ändern (Ziehen)</button>`:""}${M.active.exercises.length>1?`<div class="row"><button class="btn ghost grow" data-act="wMv" data-n="-1" ${ei===0?"disabled":""}>↑ Nach oben</button><button class="btn ghost grow" data-act="wMv" data-n="1" ${ei===M.active.exercises.length-1?"disabled":""}>↓ Nach unten</button></div><div class="small muted">Gilt nur für dieses Training. Die Reihenfolge im Plan änderst du in der Einheit unter „Reihenfolge ändern“.</div>`:""}${M.active.exercises.length>1?(ex.ss&&ssInfo(M.active,ei)?`<button class="btn ghost block" data-act="ssOff" data-ei="${ei}">Aus Supersatz lösen</button>`:ei<M.active.exercises.length-1?`<button class="btn ghost block" data-act="ssOn" data-ei="${ei}">Supersatz mit „${esc(EXMAP[M.active.exercises[ei+1].ex].n)}“</button>`:""):""}${cur&&PL.barFor(cur)?`<button class="btn ghost block" data-act="plates" data-ei="${ei}">Scheibenrechner</button>`:""}<button class="btn ghost block" data-act="rmSet">Letzten Satz entfernen</button><button class="btn danger block" data-act="rmWEx">Übung entfernen</button></div>`,SH);break}
  case"wSwap":{const ex=M.active.exercises[SH.ei];M.active.exercises[SH.ei]=Object.assign(newExEntry(d.id,ex.target),ex.ss?{ss:ex.ss}:{});persist("main");closeSheet();render();break}
  case"wSwapAny":{const ei=SH.ei,cur=M.active.exercises[ei];exPicker(id=>{if(id===cur.ex){closeSheet();return}M.active.exercises[ei]=Object.assign(newExEntry(id,cur.target),cur.ss?{ss:cur.ss}:{});persist("main");closeSheet();render();toast(`Ersetzt durch ${EXMAP[id].n}`)},"Ersetzen durch …");break}
  case"wSortOn":UI.wSort=true;closeSheet();render();window.scrollTo(0,0);break;
@@ -226,9 +244,15 @@ document.addEventListener("change",e=>{if(e.target.id==="libM"){UI.libM=e.target
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#sheetwrap").hidden)closeSheet();if(e.key==="Enter"&&e.target.id==="codeIn")handleCode(e.target.value);if(e.key==="Enter"&&e.target.id==="q")offSearch(e.target.value)});
 
 /* ---------- backup ---------- */
-async function exportData(){M.lastBackup=new Date().toISOString();persist("main");const data=JSON.stringify({app:"eisen-teller",v:1,exported:M.lastBackup,M:Object.assign({},M,{active:null}),DAYS,WORKOUTS});const name=`cans-fitness-sicherung-${today()}.json`;
+async function exportData(){M.lastBackup=new Date().toISOString();persist("main");
+ /* Fotos eigener Übungen und Geräte mitsichern, sonst fehlen sie nach einem Umzug auf ein anderes Gerät */
+ const MEDIA={};for(const p of Object.values(M.photos||{})){for(const k of [p&&p.id,p&&p.id2]){if(!k||MEDIA[k])continue;try{const b=await Media.get(k);if(b)MEDIA[k]=await blobToDataURL(b)}catch(e){}}}
+ const data=JSON.stringify({app:"eisen-teller",v:1,exported:M.lastBackup,M:Object.assign({},M,{active:null}),DAYS,WORKOUTS,MEDIA});const name=`cans-fitness-sicherung-${today()}.json`;
  try{const file=new File([data],name,{type:"application/json"});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Cans Fitness App – Sicherung"});return}}catch(e){if(e&&e.name==="AbortError")return}
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast("Sicherung gespeichert")}
+$("#gearCamIn").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(f&&SH&&SH.gear)gearPick(f,SH.gear.slot||0)});
+$("#gearGalIn").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(f&&SH&&SH.gear)gearPick(f,SH.gear.slot||0)});
+document.addEventListener("input",e=>{if(e.target&&e.target.id==="gearIn"&&e.target.value.includes("{"))gearParse(e.target.value)});
 $("#importIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;let j;try{j=JSON.parse(await f.text())}catch(err){toast("Das ist keine gültige Sicherungsdatei.");return}
  if(!j||j.app!=="eisen-teller"||!j.M){toast("Das ist keine Sicherung der Cans Fitness App.");return}
  const nW=Object.keys(j.WORKOUTS||{}).length,nD=Object.keys(j.DAYS||{}).length,newW=Object.keys(j.WORKOUTS||{}).filter(id=>!WORKOUTS[id]).length;
@@ -236,9 +260,11 @@ $("#importIn").addEventListener("change",async e=>{const f=e.target.files[0];e.t
  <button class="btn primary block" data-act="impMerge">Zusammenführen (empfohlen)</button><div class="small muted">Fügt fehlende Trainings, Ernährungseinträge und Gewichte hinzu. Plan und Einstellungen dieses Geräts bleiben. So nutzt du zwei Geräte abwechselnd.</div>
  <button class="btn danger block" data-act="impReplace">Alles ersetzen</button><div class="small muted">Löscht die Daten auf diesem Gerät und übernimmt die Datei vollständig, z. B. beim Umzug auf ein neues Handy.</div></div>`,SH)});
 async function writeAll(){await Store.write("main",clone(M));for(const id in DAYS)await Store.write("days/"+id,{...DAYS[id],date:id});for(const id in WORKOUTS)await Store.write("workouts/"+id,WORKOUTS[id])}
+async function importMedia(j){let n=0;for(const [id,u] of Object.entries(j.MEDIA||{})){try{await Media.put(id,await dataURLToBlob(u));n++}catch(e){}}return n}
 async function importReplace(j){try{Object.keys(localStorage).filter(k=>k.startsWith("et/")).forEach(k=>localStorage.removeItem(k))}catch(err){}
- M=Object.assign(M,j.M);DAYS=j.DAYS||{};WORKOUTS=j.WORKOUTS||{};await writeAll();syncPlanToEquipment();persist("main");closeSheet();render();toast("Sicherung geladen")}
+ M=Object.assign(M,j.M);M.custom=M.custom||[];M.stacks=M.stacks||{};M.photos=M.photos||{};applyCustom();await importMedia(j);DAYS=j.DAYS||{};WORKOUTS=j.WORKOUTS||{};await writeAll();syncPlanToEquipment();persist("main");closeSheet();render();toast("Sicherung geladen")}
 async function importMerge(j){const act=M.active;const r=PL.mergeData({M,DAYS,WORKOUTS},j);M=Object.assign(M,r.data.M);M.active=act;DAYS=r.data.DAYS;WORKOUTS=r.data.WORKOUTS;
+ M.custom=M.custom||[];M.stacks=M.stacks||{};M.photos=M.photos||{};applyCustom();await importMedia(j);
  try{await writeAll()}catch(e){toast(e&&e.code==="quota_exceeded"?"Speicher voll – nicht alles konnte übernommen werden.":"Speichern hat nicht geklappt.");return}
  syncPlanToEquipment();persist("main");closeSheet();render();const s=r.stats;
  toast(`Zusammengeführt: ${s.workouts} Trainings, ${s.days} Ernährungstage, ${s.entries} Einträge, ${s.weights} Gewichte neu`)}
