@@ -70,7 +70,49 @@ let ZXP=null;
 function loadZXing(){if(window.ZXing)return Promise.resolve(true);if(ZXP)return ZXP;
  ZXP=new Promise(res=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";sc.async=true;sc.onload=()=>res(!!window.ZXing);sc.onerror=()=>{ZXP=null;res(false)};document.head.appendChild(sc)});return ZXP}
 /* barcode decoding: native BarcodeDetector first, ZXing as fallback */
-async function downscale(file,max){const url=URL.createObjectURL(file);try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url});const s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(url)}}
+/* ---------- Fotos robust einlesen (Galerie: HEIC, 50/200-MP-Fotos, Cloud-Fotos) ----------
+   Einmal dekodieren, sofort auf max. 2048 px verkleinern und zwischenspeichern; alle weiteren Größen davon ableiten. */
+const IMGCACHE=new WeakMap();
+function photoErr(e){return(e&&e.userMsg)||"Das Foto konnte nicht gelesen werden."}
+const userErr=(m,why)=>Object.assign(new Error(why||m),{userMsg:m});
+/* Kopf der Datei: Format, Pixelmaße und EXIF-Drehung (ohne das Bild zu dekodieren) */
+function imgHead(buf){const v=new DataView(buf),n=buf.byteLength,u8=new Uint8Array(buf),str=(o,l)=>String.fromCharCode(...u8.slice(o,o+l));const r={type:null,w:0,h:0,rot:1};
+ if(n>12&&str(4,4)==="ftyp"){const box=str(8,Math.min(n-8,40));r.type=/avif|avis/.test(box)?"avif":/heic|heix|hevc|hevx|heim|heis|mif1|msf1/.test(box)?"heic":"iso";return r}
+ if(n>24&&v.getUint32(0)===0x89504E47){r.type="png";r.w=v.getUint32(16);r.h=v.getUint32(20);return r}
+ if(n>4&&v.getUint16(0)===0xFFD8){r.type="jpeg";let o=2;
+  while(o+4<n){if(u8[o]!==0xFF){o++;continue}const mk=u8[o+1];if(mk===0xD8||mk===0x01||(mk>=0xD0&&mk<=0xD7)){o+=2;continue}const len=v.getUint16(o+2);
+   if(mk===0xE1&&str(o+4,4)==="Exif"){try{const t=o+10,le=v.getUint16(t)===0x4949,g16=x=>v.getUint16(x,le),g32=x=>v.getUint32(x,le);const ifd=t+g32(t+4),cnt=g16(ifd);
+    for(let i=0;i<cnt;i++){const e=ifd+2+i*12;if(g16(e)===0x0112){r.rot=g16(e+8);break}}}catch(x){}}
+   if(mk>=0xC0&&mk<=0xCF&&mk!==0xC4&&mk!==0xC8&&mk!==0xCC){r.h=v.getUint16(o+5);r.w=v.getUint16(o+7);break}
+   o+=2+len}return r}
+ if(n>30&&str(0,4)==="RIFF"&&str(8,4)==="WEBP"){r.type="webp";return r}
+ return r}
+let HEICP=null;
+function loadHeic(){if(window.heic2any)return Promise.resolve(true);if(HEICP)return HEICP;
+ HEICP=new Promise(res=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js";sc.async=true;sc.onload=()=>res(!!window.heic2any);sc.onerror=()=>{HEICP=null;res(false)};document.head.appendChild(sc)});return HEICP}
+const toCanvas=(src,w,h,max)=>{const s=Math.min(1,max/Math.max(w,h));const c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*s));c.height=Math.max(1,Math.round(h*s));c.getContext("2d").drawImage(src,0,0,c.width,c.height);return c};
+async function decodeBlob(blob,head){const MAX=2048;let lastErr=null;
+ const big=head.w*head.h>24e6; // ab ca. 24 MP zuerst verkleinert dekodieren (spart Hunderte MB Speicher)
+ const sized=async()=>{if(!head.w||!head.h||typeof createImageBitmap!=="function")throw new Error("keine Maße");const sw=head.rot>=5?head.h:head.w,sh=head.rot>=5?head.w:head.h,s=Math.min(1,MAX/Math.max(sw,sh));
+  const bm=await createImageBitmap(blob,{resizeWidth:Math.round(sw*s),resizeHeight:Math.round(sh*s),resizeQuality:"high"});try{return toCanvas(bm,bm.width,bm.height,MAX)}finally{bm.close&&bm.close()}};
+ const full=async()=>{if(typeof createImageBitmap!=="function")throw new Error("kein createImageBitmap");const bm=await createImageBitmap(blob);try{return toCanvas(bm,bm.width,bm.height,MAX)}finally{bm.close&&bm.close()}};
+ const viaImg=async()=>{const url=URL.createObjectURL(blob);try{const i=new Image();i.src=url;await (i.decode?i.decode():new Promise((res,rej)=>{i.onload=res;i.onerror=rej}));if(!i.naturalWidth)throw new Error("leer");return toCanvas(i,i.naturalWidth,i.naturalHeight,MAX)}finally{URL.revokeObjectURL(url)}};
+ for(const f of big?[sized,full,viaImg]:[full,viaImg,sized]){try{return await f()}catch(e){lastErr=e}}
+ throw lastErr||new Error("nicht lesbar")}
+async function loadPhoto(file){if(IMGCACHE.has(file))return IMGCACHE.get(file);
+ const p=(async()=>{
+  if(!file||!file.size)throw userErr("Das Foto ist leer. Liegt es nur in der Cloud (z. B. Google Fotos oder OneDrive)? Öffne es einmal in der Galerie, damit es geladen wird, und wähle es dann erneut.");
+  let head={type:null,w:0,h:0,rot:1};try{head=imgHead(await file.slice(0,262144).arrayBuffer())}catch(e){}
+  const heic=head.type==="heic"||/hei[cf]/i.test(file.type||"")||/\.hei[cf]$/i.test(file.name||"");
+  if(!heic){try{return await decodeBlob(file,head)}catch(e){if(head.type!=="iso")throw userErr(`Das Foto konnte nicht gelesen werden (${(head.type||file.type.replace("image/","")||"unbekanntes Format").toUpperCase()}, ${(file.size/1048576).toFixed(1).replace(".",",")} MB${head.w?`, ${Math.round(head.w*head.h/1e6)} MP`:""}). Versuch es mit der Kamera-Taste oder einem Screenshot des Fotos.`,String(e))}}
+  // HEIC/HEIF (Samsung „Bilder mit hoher Effizienz“, iPhone): Chrome kann das nicht selbst lesen → in JPEG umwandeln
+  try{return await decodeBlob(file,{w:0,h:0,rot:1})}catch(e){}
+  if(!await loadHeic())throw userErr("Das Foto ist im HEIC-Format. Zum Umwandeln braucht die App einmal Internet. Alternativ: Kamera-Taste nutzen oder in der Kamera „Bilder mit hoher Effizienz“ ausschalten.");
+  try{let out=await window.heic2any({blob:file,toType:"image/jpeg",quality:.9});if(Array.isArray(out))out=out[0];return await decodeBlob(out,{w:0,h:0,rot:1})}
+  catch(e){throw userErr("Das HEIC-Foto konnte nicht umgewandelt werden. Nutze die Kamera-Taste oder schalte in der Kamera „Bilder mit hoher Effizienz“ aus.",String(e&&e.message||e))}
+ })();
+ IMGCACHE.set(file,p);p.catch(()=>IMGCACHE.delete(file));return p}
+async function downscale(file,max){const src=await loadPhoto(file);return toCanvas(src,src.width,src.height,max)}
 async function decodeBarcode(file){
  if("BarcodeDetector" in window){try{const bd=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128"]});const c=await downscale(file,1600);const r=await bd.detect(c);if(r&&r.length)return r[0].rawValue}catch(e){}}
  await loadZXing();
@@ -159,7 +201,7 @@ function bridgeView(){
 async function brSetPhoto(f){
  if(!f)return;
  try{const c=await downscale(f,1600);const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",.85));SH.brFile=new File([blob],"mahlzeit.jpg",{type:"image/jpeg"});SH.brImg=c.toDataURL("image/jpeg",.6)}
- catch(e){toast("Das Foto konnte nicht gelesen werden.");return}
+ catch(e){toast(photoErr(e));return}
  if(SH.tab==="photo")renderTab();
 }
 function brParse(t){
@@ -317,7 +359,7 @@ async function runAi(file){
  if(!SH||SH.tab!=="photo")addSheet((SH&&SH.meal)||defaultMeal(),"photo");
  const h=$("#aiHint");if(h)SH.aiHint=h.value.trim();
  let img;
- try{const c=await downscale(file,1024);img=c.toDataURL("image/jpeg",.82)}catch(e){aiStat("Das Foto konnte nicht gelesen werden.",true);return}
+ try{const c=await downscale(file,1024);img=c.toDataURL("image/jpeg",.82)}catch(e){aiStat(photoErr(e),true);return}
  aiStat(`<img class="aiimg" src="${img}" alt="" style="margin-bottom:8px">`+aiTimer(`Analysiere mit ${AI.PROVIDERS[cfg.provider].name} … meist 5–20 Sekunden:`));
  const run=SH.aiRun=uid();
  try{
