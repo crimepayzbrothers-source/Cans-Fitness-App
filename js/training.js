@@ -223,9 +223,14 @@ function setLabel(ei,si){const sets=M.active.exercises[ei].sets,s=sets[si];if(s.
 function ssInfo(A,ei){const g=A.exercises[ei].ss;if(!g)return null;const idx=A.exercises.map((e,i)=>e.ss===g?i:-1).filter(i=>i>=0);return idx.length>1?{g,idx,pos:idx.indexOf(ei)}:null}
 function ssNext(A,ei,si){const inf=ssInfo(A,ei);if(!inf)return null;for(let k=inf.pos+1;k<inf.idx.length;k++){const e=A.exercises[inf.idx[k]];if(e.sets.some(x=>!x.done&&x.type!=="warm"))return inf.idx[k]}return null}
 function savePlanSS(A){const P=M.plan;if(!P||A.planId!==P.id||A.planDay==null||!P.days[A.planDay])return;P.days[A.planDay].items.forEach(it=>{const e=A.exercises.find(x=>x.ex===it.ex);if(e){if(e.ss)it.ss=e.ss;else delete it.ss}})}
+/* Gewichtsfeld: mit hinterlegten Gewichtsstufen eine Auswahlliste (echte Werte des Geräts), sonst freie Eingabe */
+function kgField(ei,si,s){const ex=EXMAP[M.active.exercises[ei].ex],st=ex&&ex.stack;
+ if(st&&st.length){const vals=st.slice();if(s.kg!=null&&s.kg!==""&&!vals.includes(+s.kg))vals.push(+s.kg);vals.sort((a,b)=>a-b);
+  return`<select id="w${ei}_${si}_kg" data-w="kg" class="kgsel" aria-label="Gewicht Satz ${si+1}"><option value="">–</option>${vals.map(v=>`<option value="${v}" ${s.kg!=null&&+s.kg===v?"selected":""}>${fmt(v,2)}</option>`).join("")}</select>`}
+ return`<input type="text" inputmode="decimal" autocomplete="off" step="0.5" id="w${ei}_${si}_kg" data-w="kg" value="${inNum(s.kg)}" placeholder="–">`}
 function setRow(ei,si,s,ph){const u=units(M.active&&M.active.exercises[ei]?M.active.exercises[ei].ex:"");return`<div class="setswipe"><div class="setdel" aria-hidden="true">Löschen</div><div class="setrow ${s.done?"done":""}" data-ei="${ei}" data-si="${si}">
  <button class="no st-${s.type||"n"}" data-act="setType" aria-label="Satztyp ändern (Satz ${si+1})">${setLabel(ei,si)}</button>
- <label><div class="sub">${u.kg}</div><input type="text" inputmode="decimal" autocomplete="off" step="0.5" id="w${ei}_${si}_kg" data-w="kg" value="${inNum(s.kg)}" placeholder="–"></label>
+ <label><div class="sub">${u.kg}</div>${kgField(ei,si,s)}</label>
  <label><div class="sub">${u.reps}</div><input type="number" inputmode="numeric" id="w${ei}_${si}_reps" data-w="reps" value="${s.reps??""}" placeholder="${ph??"–"}" ${s.goal!=null&&!s.done?'class="goal"':""}></label>
  <button class="ok" data-act="done" aria-label="Satz erledigt">✓</button>
  <div class="rirline"><span class="lbl">RIR</span>${[0,1,2,3,4,5].map(r=>`<button class="rb ${s.rir===r?"on":""}" data-act="rir" data-r="${r}">${r===5?"5+":r}</button>`).join("")}</div></div></div>`}

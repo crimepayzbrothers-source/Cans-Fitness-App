@@ -276,7 +276,7 @@ function generate(o) {
   const li = LVL[o.level] ?? 1;
   const eq = new Set(o.equipment), excl = new Set(o.excluded), fav = new Set(o.fav), prio = new Set(o.prio), prefer = new Set(o.prefer || []);
   const injured = new Set((o.injuries || []).flatMap(k => INJ[k] || []));
-  const avail = EX.filter(e => hasNeed(e.need, eq) && !excl.has(e.id) && !injured.has(e.id) && !skip.has(e.m));
+  const avail = EX.filter(e => !e.custom && hasNeed(e.need, eq) && !excl.has(e.id) && !injured.has(e.id) && !skip.has(e.m));
   const rec = recommendSplit(o);
   const splitId = o.split && SPLITS[o.split] && SPLITS[o.split].days.length === o.days ? o.split : rec.id;
   const T = weeklyTargets(o);
@@ -483,6 +483,21 @@ function stepFor(ex, level) {
 const e1rm = s => s && s.type === "warm" ? 0 : (s.kg || 0) * (1 + ((s.reps || 0) + (s.rir || 0)) / 30);
 const roundTo = (v, st) => Math.round(v / st) * st;
 /* history: [{date, sets:[{kg,reps,rir}]}] neueste zuerst. Liefert Empfehlung für heute. */
+
+/* ---------- Gewichtsstufen ----------
+   Hat eine Übung eine hinterlegte Gewichtsliste (ex.stack, z. B. vom Foto des Steckgewichts: 5, 10, 15 … oder mit
+   Zusatzgewicht 7,5, 12,5 …), rechnen Empfehlung, Folgesätze und Aufwärmsätze nur mit diesen echten Stufen.
+   Ohne Liste gilt der übliche Gewichtsschritt (stepFor). */
+function wgrid(ex, level) {
+  const st = ex && Array.isArray(ex.stack) && ex.stack.length ? [...new Set(ex.stack.map(Number).filter(v => v > 0))].sort((a, b) => a - b) : null;
+  const step = stepFor(ex, level) || 2.5;
+  if (!st) return {stack: null, floor: v => Math.floor(v / step + 1e-9) * step, up: kg => kg + step, down: kg => kg - step, near: v => Math.round(v / step) * step, r: v => roundTo(v, 0.5)};
+  const floor = v => { let r = st[0]; for (const x of st) if (x <= v + 1e-9) r = x; return r; };
+  const up = kg => { const n = st.find(x => x > kg + 1e-9); return n == null ? st[st.length - 1] : n; };
+  const down = kg => { let r = st[0]; for (const x of st) if (x < kg - 1e-9) r = x; return r; };
+  const near = v => st.reduce((a, x) => Math.abs(x - v) < Math.abs(a - v) ? x : a, st[0]);
+  return {stack: st, floor, up, down, near, r: v => v};
+}
 function recommend(exId, target, history, ctx) {
   ctx = ctx || {};
   const ex = EXMAP[exId], level = ctx.level || "int";
@@ -499,15 +514,16 @@ function recommend(exId, target, history, ctx) {
   const kg = Math.max(...sets.map(s => s.kg || 0));
   const top = sets.filter(s => (s.kg || 0) === kg);
   const bw = ex && ex.kind === "bw" && !kg;
+  const G = wgrid(ex, level);
   let out;
   if (ctx.deload) {
-    out = {kind: "deload", kg: kg ? roundTo(kg * 0.9, 0.5) : null, reps: tg.repMin, text: `Deload-Woche: ${kg ? "ca. 10 % leichter, " : ""}halbe Satzzahl, ${tg.rir} Wdh. im Tank. Ziel ist Erholung.`};
+    out = {kind: "deload", kg: kg ? G.r(G.floor(kg * 0.9)) : null, reps: tg.repMin, text: `Deload-Woche: ${kg ? "ca. 10 % leichter, " : ""}halbe Satzzahl, ${tg.rir} Wdh. im Tank. Ziel ist Erholung.`};
   } else if (ctx.longBreak) {
-    out = {kind: "down", kg: kg ? roundTo(kg * 0.9, 0.5) : null, reps: tg.repMin, text: `Längere Pause: heute ca. 10 % leichter und ruhig angehen. Nächstes Mal geht es normal weiter.`};
+    out = {kind: "down", kg: kg ? G.r(G.floor(kg * 0.9)) : null, reps: tg.repMin, text: `Längere Pause: heute ca. 10 % leichter und ruhig angehen. Nächstes Mal geht es normal weiter.`};
   } else {
     const allTop = top.length >= Math.min(sets.length, 2) && sets.every(s => s.reps >= tg.repMax && (s.rir == null || s.rir >= tg.rir - 0));
     const tooHard = sets.some(s => s.reps < tg.repMin && s.rir != null && s.rir < tg.rir);
-    const step = stepFor(ex, level);
+    const up1 = G.up(kg), step = up1 - kg;
     if (bw) {
       const best = Math.max(...sets.map(s => s.reps));
       out = allTop ? {kind: "up", kg: null, reps: tg.repMax, text: `Alle Sätze am oberen Ende. Mach die Übung schwerer (langsamer, Zusatzgewicht) oder erhöhe auf ${tg.repMax + 3} Wdh.`}
@@ -518,15 +534,17 @@ function recommend(exId, target, history, ctx) {
       const bestTop = top.slice().sort((a, b) => e1rm(b) - e1rm(a))[0];
       const max1 = e1rm(Object.assign({}, bestTop, {rir: bestTop.rir == null ? tg.rir : bestTop.rir}));
       const mid = Math.round((tg.repMin + tg.repMax) / 2);
-      const byMax = Math.floor(max1 / (1 + (mid + tg.rir) / 30) / step + 1e-9) * step;
+      const byMax = G.floor(max1 / (1 + (mid + tg.rir) / 30));
       // nur alle Sätze übertroffen rechtfertigt einen größeren Sprung; ein einzelner frischer Satz gibt einen normalen Schritt
-      const up = allTop ? Math.max(kg + step, Math.min(byMax, Math.floor(kg * 1.10 / step + 1e-9) * step)) : kg + step;
+      const up = allTop ? Math.max(up1, Math.min(byMax, G.floor(kg * 1.10))) : up1;
       const jump = kg > 0 ? step / kg : 1;
-      if (jump > 0.12 && tg.repMax < 25) out = {kind: "reps", kg, reps: tg.repMax + 2, text: `${num(step)} kg mehr wäre ein Sprung von ${Math.round(jump * 100)} %. Bleib bei ${num(kg)} kg und geh auf ${tg.repMax + 2} Wdh., dann steigern.`};
-      else out = {kind: "up", kg: roundTo(up, 0.5), reps: tg.repMin, why: {kg, reps: bestTop.reps, max: Math.round(max1 * 10) / 10},
-        text: `Letztes Mal ${num(kg)} kg × ${bestTop.reps}${allTop ? " in allen Sätzen" : ""} (Ziel ${tg.repMin}–${tg.repMax}). Heute ${num(roundTo(up, 0.5))} kg (+${num(roundTo(up - kg, 0.5))} kg), Ziel ${tg.repMin}–${tg.repMax} Wdh.`};
+      if (G.stack && up1 <= kg) out = {kind: "reps", kg, reps: tg.repMax + 2, text: `${num(kg)} kg ist die höchste hinterlegte Stufe. Geh auf ${tg.repMax + 2} Wdh. oder mach die Bewegung langsamer.`};
+      else if (jump > 0.12 && tg.repMax < 25) out = {kind: "reps", kg, reps: tg.repMax + 2, text: `${num(step)} kg mehr wäre ein Sprung von ${Math.round(jump * 100)} %. Bleib bei ${num(kg)} kg und geh auf ${tg.repMax + 2} Wdh., dann steigern.`};
+      else out = {kind: "up", kg: G.r(up), reps: tg.repMin, why: {kg, reps: bestTop.reps, max: Math.round(max1 * 10) / 10},
+        text: `Letztes Mal ${num(kg)} kg × ${bestTop.reps}${allTop ? " in allen Sätzen" : ""} (Ziel ${tg.repMin}–${tg.repMax}). Heute ${num(G.r(up))} kg (+${num(Math.round((G.r(up) - kg) * 100) / 100)} kg), Ziel ${tg.repMin}–${tg.repMax} Wdh.`};
     } else if (tooHard) {
-      out = {kind: "down", kg: roundTo(kg * 0.95, 0.5), reps: tg.repMin, text: `Letztes Mal unter ${tg.repMin} Wdh. und zu nah am Versagen. Heute ${num(roundTo(kg * 0.95, 0.5))} kg.`};
+      { const dk = G.stack ? Math.min(G.floor(kg * 0.95), G.down(kg)) : roundTo(kg * 0.95, 0.5);
+      out = {kind: "down", kg: dk, reps: tg.repMin, text: `Letztes Mal unter ${tg.repMin} Wdh. und zu nah am Versagen. Heute ${num(dk)} kg.`}; }
     } else {
       const best = Math.max(...top.map(s => s.reps));
       out = {kind: "hold", kg, reps: Math.min(best + 1, tg.repMax), text: `Gleiches Gewicht (${num(kg)} kg), Ziel: 1 Wdh. mehr pro Satz.`};
@@ -627,7 +645,7 @@ function warmupSets(ex, work, opt) {
   if (!ex || !ex.c || ex.kind === "bw" || ex.kind === "cardio" || work <= 0) return [];
   const bar = barFor(ex) ? (+opt.bar || (barFor(ex) === "ez" ? 10 : 20)) : 0;
   const step = bar ? 2.5 : (stepFor(ex, opt.level) || 2.5);
-  const down = v => Math.floor(v / step + 1e-9) * step;
+  const G = wgrid(ex, opt.level), down = v => bar ? Math.floor(v / step + 1e-9) * step : (G.stack ? (v < G.stack[0] ? 0 : G.floor(v)) : Math.floor(v / step + 1e-9) * step);
   let plan;
   if (bar) plan = work >= 60 ? [[0.5, 8], [0.7, 5], [0.85, 3]] : work >= 40 ? [[0.55, 6], [0.8, 3]] : [[0.7, 5]];
   else plan = work >= 20 ? [[0.5, 10], [0.75, 5]] : [[0.6, 8]];
@@ -718,6 +736,10 @@ function mergeData(local, inc) {
   OM.weights = [...ws.values()].sort((a, b) => (a.d < b.d ? -1 : 1));
   OM.products = OM.products || {};
   for (const [k, v] of Object.entries(IM.products || {})) if (!OM.products[k]) { OM.products[k] = v; st.products++; }
+  // Eigene Übungen, Gewichtsstufen und Fotos: fehlende ergänzen, vorhandene dieses Geräts behalten
+  const ids = new Set((OM.custom || []).map(c => c.id)); OM.custom = OM.custom || [];
+  for (const c of IM.custom || []) if (c && c.id && !ids.has(c.id)) { OM.custom.push(JSON.parse(JSON.stringify(c))); ids.add(c.id); st.custom = (st.custom || 0) + 1; }
+  for (const key of ["stacks", "photos"]) { OM[key] = OM[key] || {}; for (const [k, v] of Object.entries(IM[key] || {})) if (OM[key][k] == null) OM[key][k] = JSON.parse(JSON.stringify(v)); }
   for (const k of Object.keys(IM)) if (k !== "active" && k !== "lastBackup" && (OM[k] == null || (typeof OM[k] === "object" && !Array.isArray(OM[k]) && !Object.keys(OM[k]).length))) OM[k] = JSON.parse(JSON.stringify(IM[k]));
   return {data: out, stats: st};
 }
@@ -732,16 +754,16 @@ function nextSetKg(exId, target, set, level) {
   const ex = EXMAP[exId]; if (!ex || ex.kind === "bw" || isCardio(exId) || !set || set.type === "warm" || set.type === "drop") return null;
   const tg = target || {repMin: 8, repMax: 12, rir: 2}, kg = +set.kg || 0, reps = +set.reps || 0; if (!kg || !reps) return null;
   const rir = set.rir == null ? tg.rir : set.rir, step = stepFor(ex, level) || 2.5;
-  const max1 = kg * (1 + (reps + rir) / 30), fl = v => Math.floor(v / step + 1e-9) * step;
+  const max1 = kg * (1 + (reps + rir) / 30), G = wgrid(ex, level), fl = G.floor;
   const easy = reps > tg.repMax || (reps >= tg.repMax && rir >= tg.rir + 2);
   const hard = reps < tg.repMin || (rir < tg.rir - 1 && reps <= tg.repMin);
   let to = null, why = "";
   if (easy) {
     const t = Math.min(fl(max1 / (1 + (tg.repMax + tg.rir) / 30)), fl(kg * 1.10));
-    if (t >= kg + step) { to = t; why = `${reps} Wdh.${set.rir != null ? ` mit RIR ${rir}` : ""} liegen über dem Ziel ${tg.repMin}–${tg.repMax} (RIR ${tg.rir})`; }
+    if (t > kg && t >= G.up(kg)) { to = t; why = `${reps} Wdh.${set.rir != null ? ` mit RIR ${rir}` : ""} liegen über dem Ziel ${tg.repMin}–${tg.repMax} (RIR ${tg.rir})`; }
   } else if (hard) {
     const t = Math.max(fl(max1 / (1 + (tg.repMin + tg.rir) / 30)), fl(kg * 0.90));
-    if (t <= kg - step && t > 0) { to = t; why = `${reps} Wdh.${set.rir != null ? ` mit RIR ${rir}` : ""} liegen unter dem Ziel ${tg.repMin}–${tg.repMax} (RIR ${tg.rir})`; }
+    if (t < kg && t <= G.down(kg) && t > 0) { to = t; why = `${reps} Wdh.${set.rir != null ? ` mit RIR ${rir}` : ""} liegen unter dem Ziel ${tg.repMin}–${tg.repMax} (RIR ${tg.rir})`; }
   }
   return to == null ? null : {kg: Math.round(to * 100) / 100, why, max: Math.round(max1 * 10) / 10};
 }
@@ -759,6 +781,29 @@ function nextSetReps(exId, target, set, kg) {
   return Math.max(1, Math.min(50, Math.round(r + 1e-9)));
 }
 
-const API = {isCardio, IMPLIED, hasEq, LOWER, UPPER, MUSCLES, MUSN, TIER, PAT, EX, EXMAP, INJ, INJN, GOALS, LEVELS, SPLITS, SPLIT_WHY, DAYTYPE, hasNeed, weeklyTargets, recommendSplit, generate, scheme, estMinutes, weeklyVolume, mesoState, rirFor, deloadSets, recommend, adapt, nextDay, e1rm, stepFor, PLATES, barFor, plateCalc, warmupSets, REC_H, recovery, hoursToFresh, setsByMuscle, mergeData, nextSetKg, nextSetReps};
+/* ---------- Eigene Übungen (z. B. per Foto vom Gerät angelegt) ----------
+   Werden zur Laufzeit in EX/EXMAP eingetragen, damit Verlauf, Empfehlungen, Erholung, Wochenbericht und Plan
+   sie wie eingebaute Übungen behandeln. Der automatische Planer wählt sie nicht von selbst (custom: true). */
+function setCustom(list) {
+  for (let i = EX.length - 1; i >= 0; i--) if (EX[i].custom) { delete EXMAP[EX[i].id]; EX.splice(i, 1); }
+  (list || []).forEach(c => {
+    if (!c || !c.id || !c.n) return;
+    const e = Object.assign({pat: "custom", need: "", rank: 5, m: "back", s: {}, c: 0, kind: "m", r: null}, c, {custom: true});
+    if (!MUSN[e.m]) e.m = "back";
+    e.s = Object.fromEntries(Object.entries(e.s || {}).filter(([k, v]) => MUSN[k] && k !== e.m && v > 0 && v <= 1));
+    EX.push(e); EXMAP[e.id] = e;
+  });
+}
+/* Gewichtsstufen je Übung (auch für eingebaute Übungen, z. B. das Latziehen im eigenen Studio) */
+function setStacks(map) { EX.forEach(e => { const v = map && map[e.id]; if (Array.isArray(v) && v.length) e.stack = v.slice(); else delete e.stack; }); }
+/* Gewichtsliste aus Stapelwerten und Zusatzgewichten bilden (z. B. 5…100 + 2,5 → 5, 7,5, 10, 12,5 …); lbs → kg */
+function stackFrom(steps, addons, unit) {
+  const f = unit === "lbs" ? 0.45359237 : 1, base = [...new Set((steps || []).map(Number).filter(v => v > 0))].sort((a, b) => a - b);
+  const out = new Set(base.map(v => Math.round(v * f * 10) / 10));
+  (addons || []).map(Number).filter(a => a > 0).forEach(a => base.forEach(v => out.add(Math.round((v + a) * f * 10) / 10)));
+  return [...out].sort((a, b) => a - b);
+}
+
+const API = {isCardio, IMPLIED, hasEq, LOWER, UPPER, MUSCLES, MUSN, TIER, PAT, EX, EXMAP, INJ, INJN, GOALS, LEVELS, SPLITS, SPLIT_WHY, DAYTYPE, hasNeed, weeklyTargets, recommendSplit, generate, scheme, estMinutes, weeklyVolume, mesoState, rirFor, deloadSets, recommend, adapt, nextDay, e1rm, stepFor, PLATES, barFor, plateCalc, warmupSets, REC_H, recovery, hoursToFresh, setsByMuscle, mergeData, nextSetKg, nextSetReps, wgrid, setCustom, setStacks, stackFrom};
 if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Planner = API;
 })(typeof window !== "undefined" ? window : this);
