@@ -98,7 +98,7 @@ async function gearPick(file,i){const G=SH&&SH.gear;if(!G||!file)return;
  try{const big=await downscale(file,1600),ai=await downscale(file,1024),sm=await downscale(file,220);
   const blob=await new Promise(r=>big.toBlob(r,"image/jpeg",.82));
   G.imgs[i]={blob,file:new File([blob],i?"gewichtsblock.jpg":"geraet.jpg",{type:"image/jpeg"}),b64:ai.toDataURL("image/jpeg",.8).split(",")[1],prev:sm.toDataURL("image/jpeg",.72)};
-  gearRender()}catch(e){toast("Das Foto konnte nicht gelesen werden.")}}
+  gearRender()}catch(e){toast(photoErr(e))}}
 async function gearAi(){const G=SH.gear,cfg=aiCfg();if(!cfg||!cfg.key)return;const imgs=G.imgs.filter(Boolean).map(x=>x.b64);const run=SH.aiRun=uid();
  const st=$("#gearStat");if(st)st.innerHTML=`<div class="status">Analysiere mit ${esc(AI.PROVIDERS[cfg.provider].name)} … meist 5–15 Sekunden.</div>`;
  try{const r=await AI.analyzeMachine(cfg,imgs,gearLists(G.info));if(!SH||SH.aiRun!==run)return;G.res=r;G.step="form";gearRender()}
