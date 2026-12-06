@@ -31,14 +31,16 @@ function parseStack(t){return[...new Set(String(t||"").replace(/kg|lbs?/gi," ").
 /* ---------- Gerätefoto-Fenster ---------- */
 function gearLists(){return{muscles:Object.fromEntries(PL.MUSCLES.map(m=>[m,PL.MUSN[m]]).concat(["traps","forearms","lowback","adductors"].filter(m=>PL.MUSN[m]).map(m=>[m,PL.MUSN[m]]))),
  patterns:Object.keys(PL.PAT),equipment:EQ.filter(e=>e.g!=="cardio").map(e=>[e.id,e.n]),exercises:EX.filter(e=>!e.custom&&!PL.isCardio(e.id)).map(e=>[e.id,e.n])}}
-function gearSheet(attach){SH={gear:{attach:attach||null,imgs:[null,null],res:null,step:"cap"}};gearRender()}
+function gearSheet(attach,ctx){const c=ctx||{},G={attach:attach||null,imgs:[null,null],res:null,step:"cap"};const days=M.plan&&M.plan.days||[];
+ if(c.day!=null&&!isNaN(c.day)&&days[c.day]){G.day=c.day;if(c.rep!=null&&!isNaN(c.rep)&&days[c.day].items[c.rep])G.rep=c.rep}
+ SH={gear:G};gearRender()}
 function gearRender(){const G=SH&&SH.gear;if(!G)return;const ex=G.attach&&EXMAP[G.attach];let body="";
  const cfg=aiCfg();
  if(G.step==="cap"){
   const slot=(i,lbl,hint)=>{const im=G.imgs[i];return`<div class="card stack gearslot"><div class="row"><b class="grow">${lbl}</b>${im?`<button class="linkbtn" data-act="gearClr" data-i="${i}">entfernen</button>`:""}</div>
    ${im?`<img class="gearprev" src="${im.prev}" alt="${lbl}">`:`<div class="small muted">${hint}</div>`}
    <div class="row"><button class="btn ${im?"ghost":"primary"} grow" data-act="gearCam" data-i="${i}">${camIcon(18)} Kamera</button><button class="btn ghost grow" data-act="gearGal" data-i="${i}">Galerie</button></div></div>`};
-  body=`${ex?`<div class="small">Für: <b>${esc(ex.n)}</b> – Foto ersetzt die Animation, die Gewichtsstufen ersetzen die festen Schritte.</div>`:`<div class="small muted">Die KI erkennt Gerät und Übung, liest alle Gewichtsstufen vom Block ab und schreibt eine Anleitung. Du prüfst alles, bevor es gespeichert wird.</div>`}
+  body=`${ex?`<div class="small">Für: <b>${esc(ex.n)}</b> – Foto ersetzt die Animation, die Gewichtsstufen ersetzen die festen Schritte.</div>`:`${G.day!=null&&(M.plan||{}).days?`<div class="small">Für: <b>${esc(M.plan.days[G.day].name)}</b>${G.rep!=null?` – statt <b>${esc((EXMAP[M.plan.days[G.day].items[G.rep].ex]||{}).n||"")}</b>`:""}</div>`:""}<div class="small muted">Die KI erkennt Gerät und Übung, liest alle Gewichtsstufen vom Block ab und schreibt eine Anleitung. Du prüfst alles, bevor es gespeichert wird.</div>`}
    ${slot(0,"1. Gerät","Das ganze Gerät, gern mit Typenschild (z. B. gym80-Nummer).")}
    ${slot(1,"2. Gewichtsblock (empfohlen)","Alle Zahlen auf dem Steckgewicht lesbar, von oben bis unten. Die Stiftposition ist egal.")}
    ${G.imgs[0]||G.imgs[1]?`${cfg&&cfg.key?`<button class="btn primary block" data-act="gearAi">Mit ${esc(AI.PROVIDERS[cfg.provider].name)} analysieren</button>`:""}
@@ -129,7 +131,7 @@ async function gearSave(){gearKeep();const G=SH.gear,R=G.res||{};const mode=G.mo
   const sc=PL.scheme(M.plan.opts||{goal:"muskel",level:"int",minutes:60},ex,false,false);if(c&&c.rep){sc.repMin=c.rep[0];sc.repMax=c.rep[1]}
   const item={ex:id,m:ex.m,sets:3,...sc};
   if(G.rep>=0&&day.items[G.rep]){const old=day.items[G.rep];day.items[G.rep]=Object.assign({},old,{ex:id,m:ex.m},c&&c.rep?{repMin:c.rep[0],repMax:c.rep[1]}:{});delete day.items[G.rep].orig;delete day.items[G.rep].missing}
-  else day.items.push(item);
+  else if(!day.items.some(it=>it.ex===id))day.items.push(item);
   (M.plan.log=M.plan.log||[]).unshift({d:today(),t:`${ex.n} per Foto ${G.rep>=0?"eingesetzt":"hinzugefügt"} (${day.name})`})}
  persist("main");closeSheet();render();
  toast(`${ex.n}: ${mode==="new"?"als eigene Übung gespeichert":"Foto"+(stack?" und Gewichtsstufen":"")+" gespeichert"}${stack?` · ${stack.length} Stufen`:""}`);
