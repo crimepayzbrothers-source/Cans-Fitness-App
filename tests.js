@@ -197,6 +197,48 @@ console.log("Aufwärmsätze:", wuBad.length ? "FEHLER " + wuBad.slice(0, 6) : "o
   const mg = P.mergeData({M: {custom: [{id: "a", n: "A"}], stacks: {x: [1]}, photos: {}}}, {M: {custom: [{id: "a", n: "A2"}, {id: "b", n: "B"}], stacks: {x: [2], y: [3]}, photos: {b: {id: "ph"}}}}).data.M;
   if (mg.custom.length !== 2 || mg.custom[0].n !== "A" || mg.stacks.x[0] !== 1 || !mg.stacks.y || !mg.photos.b) bad.push("Zusammenführen eigener Übungen");
   console.log("Gewichtsstufen/eigene Übungen:", bad.length ? "FEHLER " + bad.join("; ") : "ok"); if (bad.length) fails++; }
+// Gleiche Einheiten wiederholen
+{ const bad = [], PL = require("./planner.js");
+  const P = PL.generate({goal: "muskel", level: "int", days: 4, minutes: 60, equipment: ALL, split: "UP4"});
+  const names = P.days.map(d => d.name).join(",");
+  if (!/Push A.*Pull A.*Push B.*Pull B/.test(names)) bad.push("Split UP4 erwartet, ist " + names);
+  else {
+    const iA = 0, iB = 2, differ = JSON.stringify(P.days[iA].items) !== JSON.stringify(P.days[iB].items);
+    const ch = PL.unifySame(P, idx => idx[0]);
+    if (JSON.stringify(P.days[iA].items) !== JSON.stringify(P.days[iB].items) || JSON.stringify(P.days[1].items) !== JSON.stringify(P.days[3].items)) bad.push("angleichen");
+    if (differ && !ch.some(c => c.to === iB && c.from === iA)) bad.push("Änderungsliste");
+    let sig = PL.syncSame(P, null);
+    // Änderung an Push A → Push B folgt, Pull bleibt
+    const pull = JSON.stringify(P.days[1].items); P.days[iA].items.pop(); sig = PL.syncSame(P, sig);
+    if (P.days[iB].items.length !== P.days[iA].items.length || JSON.stringify(P.days[1].items) !== pull) bad.push("sync A→B");
+    // Änderung an Push B → Push A folgt
+    P.days[iB].items[0].sets = 5; sig = PL.syncSame(P, sig); if (P.days[iA].items[0].sets !== 5) bad.push("sync B→A");
+    // Training → Plan: getauscht, Reihenfolge, Satz extra, nur-heute
+    const it = P.days[iA].items, ids = it.map(x => x.ex);
+    const extra = PL.EX.find(e => !ids.includes(e.id) && e.m === "chest" && !e.custom), today1 = PL.EX.find(e => !ids.includes(e.id) && e.m === "triceps");
+    const w = {planDay: iA, deload: false, exercises: [
+      {ex: ids[1], sets: [{}, {}, {}]}, {ex: ids[0], sets: [{type: "warm"}, {}, {}, {}, {}]},
+      {ex: extra.id, sets: [{}, {}, {}], target: {sets: 3, repMin: 10, repMax: 12, rir: 2}, ss: "A"},
+      {ex: today1.id, sets: [{}, {}], onlyToday: true},
+      {ex: today1.id + "_x", sets: [{}]},
+      ...ids.slice(3).map(x => ({ex: x, sets: [{}, {}, {}]}))]};
+    w.exercises[4] = {ex: extra.id, onlyToday: true, orig: ids[2], sets: [{}]}; // ids[2] nur heute ersetzt → bleibt
+    const changed = PL.workoutToDay(P, w); sig = PL.syncSame(P, sig);
+    const got = P.days[iA].items.map(x => x.ex);
+    const want = [ids[1], ids[0], extra.id, ids[2], ...ids.slice(3)];
+    if (!changed || got.join() !== want.join()) bad.push("Reihenfolge " + got.map(x => PL.EXMAP[x].n).join("|"));
+    if (P.days[iA].items[1].sets !== 4) bad.push("Satzzahl ohne Aufwärmen " + P.days[iA].items[1].sets);
+    if (P.days[iA].items[2].ss !== "A" || P.days[iA].items[2].repMin !== 10) bad.push("neue Übung Ziel/Supersatz");
+    if (got.includes(today1.id)) bad.push("nur heute übernommen");
+    if (P.days[iB].items.map(x => x.ex).join() !== got.join()) bad.push("Push B folgt nicht");
+    // Deload ändert die Satzzahl nicht
+    const before = P.days[iA].items[0].sets; PL.workoutToDay(P, {planDay: iA, deload: true, exercises: P.days[iA].items.map(x => ({ex: x.ex, sets: [{}]}))});
+    if (P.days[iA].items[0].sets !== before) bad.push("Deload");
+    if (PL.workoutToDay(P, {planDay: iA, exercises: P.days[iA].items.map(x => ({ex: x.ex, sets: Array(x.sets).fill({}), ss: x.ss}))})) bad.push("unverändert meldet Änderung");
+  }
+  // Pläne ohne type: Gruppierung über den Namen
+  if (PL.dayGroup({name: "Push A"}) !== PL.dayGroup({name: "Push B"}) || PL.dayGroup({name: "Push"}) === PL.dayGroup({name: "Pull"})) bad.push("Namen");
+  console.log("Gleiche Einheiten:", bad.length ? "FEHLER " + bad.join("; ") : "ok"); if (bad.length) fails++; }
 // Sätze per Sprache
 { const S = require("./sprache.js"); const bad = [];
   const cases = [["80 Kilo, zehn Wiederholungen", 80, 10, null], ["100 mal 12", 100, 12, null], ["zwölf Wiederholungen mit 42,5", 42.5, 12, null],

@@ -193,6 +193,8 @@ function gearToWorkout(A,id,G){const ri=G.train.rep,P=M.plan;
  const item=G.day>=0&&P&&P.days[G.day]?P.days[G.day].items.find(it=>it.ex===id):null;
  const have=A.exercises.findIndex(e=>e.ex===id&&e.sets.some(x=>!x.done));if(have>=0)return have;
  const cur=ri!=null?A.exercises[ri]:null,entry=newExEntry(id,item||(cur&&cur.target)||null);
+ // nicht dauerhaft in den Plan-Tag dieses Trainings → „nur heute“ (zählt nicht für die nächste gleiche Einheit)
+ if(!(G.day>=0&&G.day===A.planDay)){entry.onlyToday=true;if(cur&&!cur.sets.some(x=>x.done))entry.orig=cur.onlyToday?cur.orig:cur.ex}
  if(cur&&!cur.sets.some(x=>x.done)){A.exercises[ri]=Object.assign(entry,cur.ss?{ss:cur.ss}:{});return ri}
  if(cur){entry.added=true;A.exercises.splice(ri+1,0,entry);return ri+1}
  return insertWEx(A,entry)}
