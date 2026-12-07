@@ -804,6 +804,63 @@ function stackFrom(steps, addons, unit) {
   return [...out].sort((a, b) => a - b);
 }
 
-const API = {isCardio, IMPLIED, hasEq, LOWER, UPPER, MUSCLES, MUSN, TIER, PAT, EX, EXMAP, INJ, INJN, GOALS, LEVELS, SPLITS, SPLIT_WHY, DAYTYPE, hasNeed, weeklyTargets, recommendSplit, generate, scheme, estMinutes, weeklyVolume, mesoState, rirFor, deloadSets, recommend, adapt, nextDay, e1rm, stepFor, PLATES, barFor, plateCalc, warmupSets, REC_H, recovery, hoursToFresh, setsByMuscle, mergeData, nextSetKg, nextSetReps, wgrid, setCustom, setStacks, stackFrom};
+
+/* ---------- Gleiche Einheiten wiederholen ----------
+   Tage desselben Typs (Push A / Push B …) bleiben identisch, und der Ablauf eines Trainings
+   (Übungen, Reihenfolge, Supersätze, Satzzahl) wird zur Vorlage für die nächste Einheit dieses Typs. */
+function dayGroup(d) {
+  if (d && d.type) return "t:" + d.type;
+  return "n:" + String((d && d.name) || "").toLowerCase().replace(/\s+([a-e]|[1-6])$/, "").trim();
+}
+function sameSiblings(P, di) {
+  const k = dayGroup(P.days[di]);
+  return P.days.map((d, i) => i).filter(i => i !== di && dayGroup(P.days[i]) === k);
+}
+const daySig = d => JSON.stringify((d && d.items) || []);
+const cloneItems = items => JSON.parse(JSON.stringify(items || []));
+/* Alle Tage einer Gruppe an einen Quelltag angleichen; srcOf(indizes) wählt den Quelltag */
+function unifySame(P, srcOf) {
+  const groups = {}, out = [];
+  P.days.forEach((d, i) => (groups[dayGroup(d)] = groups[dayGroup(d)] || []).push(i));
+  for (const idx of Object.values(groups)) {
+    if (idx.length < 2) continue;
+    const src = srcOf ? srcOf(idx) : idx[0], sig = daySig(P.days[src]);
+    for (const j of idx) if (j !== src && daySig(P.days[j]) !== sig) { P.days[j].items = cloneItems(P.days[src].items); out.push({to: j, from: src}); }
+  }
+  return out;
+}
+/* Geänderte Tage (gegenüber prevSig) auf ihre Geschwister kopieren; gibt die neuen Signaturen zurück */
+function syncSame(P, prevSig) {
+  if (prevSig && prevSig.length === P.days.length) {
+    const done = new Set();
+    P.days.forEach((d, i) => {
+      if (done.has(i)) return; const sig = daySig(d); if (sig === prevSig[i]) return;
+      done.add(i); for (const j of sameSiblings(P, i)) { if (daySig(P.days[j]) !== sig) P.days[j].items = cloneItems(d.items); done.add(j); }
+    });
+  }
+  return P.days.map(daySig);
+}
+/* Ablauf eines Trainings in seinen Plan-Tag schreiben. w.exercises: {ex, sets:[{type}], ss, target, onlyToday, orig}
+   „Nur heute“-Übungen zählen nicht (bei Ersetzen bleibt die ursprüngliche Übung). Gibt true zurück, wenn sich etwas geändert hat. */
+function workoutToDay(P, w) {
+  const d = P && w && w.planDay != null ? P.days[w.planDay] : null; if (!d) return false;
+  const old = d.items || [], used = new Set(), items = [], o = P.opts || {goal: "muskel", level: "int", minutes: 60};
+  for (const e of w.exercises || []) {
+    const id = e.onlyToday ? e.orig : e.ex; if (!id || !EXMAP[id] || items.some(it => it.ex === id)) continue;
+    const k = old.findIndex((x, i) => x.ex === id && !used.has(i)); let it;
+    if (k >= 0) { used.add(k); it = {...old[k]}; }
+    else { const ex = EXMAP[id], t = e.target || {}, sc = scheme(o, ex, false, false); it = {ex: id, m: ex.m, ...sc, sets: t.sets || sc.sets || 3}; if (t.repMin) { it.repMin = t.repMin; it.repMax = t.repMax || it.repMax; } if (t.rir != null) it.rir = t.rir; }
+    if (!e.onlyToday) {
+      const n = (e.sets || []).filter(x => x.type !== "warm").length; if (!w.deload && n > 0) it.sets = n;
+      if (e.ss) it.ss = e.ss; else delete it.ss;
+    }
+    items.push(it);
+  }
+  if (!items.length) return false;
+  old.forEach((x, i) => { if (x.missing && !used.has(i)) items.push(x); });
+  if (JSON.stringify(items) === daySig(d)) return false;
+  d.items = items; return true;
+}
+const API = {isCardio, IMPLIED, hasEq, LOWER, UPPER, MUSCLES, MUSN, TIER, PAT, EX, EXMAP, INJ, INJN, GOALS, LEVELS, SPLITS, SPLIT_WHY, DAYTYPE, hasNeed, weeklyTargets, recommendSplit, generate, scheme, estMinutes, weeklyVolume, mesoState, rirFor, deloadSets, recommend, adapt, nextDay, e1rm, stepFor, PLATES, barFor, plateCalc, warmupSets, REC_H, recovery, hoursToFresh, setsByMuscle, mergeData, nextSetKg, nextSetReps, wgrid, setCustom, setStacks, stackFrom, dayGroup, sameSiblings, unifySame, syncSame, workoutToDay};
 if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Planner = API;
 })(typeof window !== "undefined" ? window : this);

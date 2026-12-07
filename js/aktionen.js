@@ -22,6 +22,8 @@ document.addEventListener("click",e=>{
  case"setVoiceText":{const t=($("#vsIn")||{}).value||"";if(!t.trim()){toast("Bitte sag oder tippe Gewicht und Wiederholungen.");break}setVoiceApply(t.trim(),SH&&SH.vsPos?SH.vsPos.ei:null);break}
  case"gearShow2":if(SH&&SH.gear){gearKeep();SH.gear.show2=true;gearRender()}break;
  case"gearTrain":{const ei=d.ei!=null&&d.ei!==""?+d.ei:(SH&&SH.ei!=null&&d.rep?SH.ei:null);if(!M.active)break;gearSheet(null,{train:{rep:ei},text:d.text==="1"});break}
+ case"sameToggle":{const P=M.plan;if(!P)break;if(sameOn(P)){P.same=false;persist("main");render();toast("Aus: Tage sind wieder unabhängig.")}else{P.same=true;P.sameInit=false;persist("main");render();toast(UI.sameMsg?`An: ${UI.sameMsg}`:"An: nächste Einheiten wie zuletzt trainiert.");UI.sameMsg=null}break}
+ case"sameRestore":{const P=M.plan,b=P&&P.sameBackup;if(!b)break;openConfirm("Die Übungen aller Tage auf den Stand vor dem Angleichen zurücksetzen?","Wiederherstellen",()=>{b.items.forEach((it,i)=>{if(P.days[i])P.days[i].items=it});delete P.sameBackup;(P.log=P.log||[]).unshift({d:today(),t:"Tage wie vor dem Angleichen wiederhergestellt"});persist("main");closeSheet();render();toast("Wiederhergestellt.")});break}
  case"gearNew":gearSheet(d.id||null);break;
  case"gearDay":gearSheet(null,{day:d.d!=null&&d.d!==""&&d.d!=="undefined"?+d.d:null,rep:d.i!=null?+d.i:null,text:d.text==="1"});break;
  case"gearDict":gearDict();break;

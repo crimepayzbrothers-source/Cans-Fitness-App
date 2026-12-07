@@ -123,16 +123,33 @@ function startWorkout(di){
  const skipped=d?d.items.filter(it=>it.missing).length:0;if(skipped)setTimeout(()=>toast(`${skipped} Übung${skipped>1?"en":""} übersprungen – Gerät nicht verfügbar`),400);
  persist("main");keepAwake();if(location.hash!=="#training")location.hash="#training";else render();
 }
+/* ---------- Gleiche Einheiten wiederholen (Push A = Push B …, Ablauf aus dem Training wird Vorlage) ---------- */
+const sameOn=P=>!!P&&P.same!==false;
+let LINKSIG=null;
+function lastTrainedDay(P,idx){let best=idx[0],t=-1;for(const w of Object.values(WORKOUTS))if(w.planId===P.id&&idx.includes(w.planDay)&&w.start>t){t=w.start;best=w.planDay}return best}
+function sameInit(P){P.sameInit=true;const back=P.days.map(d=>JSON.parse(JSON.stringify(d.items)));const ch=PL.unifySame(P,idx=>lastTrainedDay(P,idx));
+ if(ch.length){P.sameBackup={d:today(),items:back};(P.log=P.log||[]).unshift({d:today(),t:`Gleiche Einheiten: ${ch.map(c=>`${P.days[c.to].name} = ${P.days[c.from].name}`).join(", ")}`});UI.sameMsg=ch.map(c=>`${P.days[c.to].name} übernimmt ${P.days[c.from].name}`).join(", ")}
+ return ch}
+function linkSync(){const P=M.plan;if(!P||!P.days){LINKSIG=null;return}if(!sameOn(P)){LINKSIG=null;return}
+ if(!P.sameInit)sameInit(P);
+ const prev=LINKSIG&&LINKSIG.id===P.id?LINKSIG.sig:null;LINKSIG={id:P.id,sig:PL.syncSame(P,prev)}}
+function sameCard(P){const on=sameOn(P),groups={};P.days.forEach((d,i)=>(groups[PL.dayGroup(d)]=groups[PL.dayGroup(d)]||[]).push(d.name));
+ const pairs=Object.values(groups).filter(g=>g.length>1).map(g=>g.join(" = "));
+ return`<div class="card stack" style="gap:8px"><div class="row"><div class="grow"><b>Einheiten wie zuletzt trainiert wiederholen</b><div class="small muted">${on?`Was du im Training änderst (Übungen tauschen, hinzufügen, entfernen, Reihenfolge, Satzzahl), gilt für die nächste Einheit desselben Typs. Nur was du ausdrücklich „nur heute“ wählst, bleibt einmalig.${pairs.length?` Identisch: ${esc(pairs.join(" · "))}.`:""}`:`Aus: Jeder Tag behält seine eigenen Übungen, Änderungen im Training gelten nur für dieses Training.`}</div></div>
+  <button class="btn sm ${on?"ghost":"primary"}" data-act="sameToggle">${on?"Ausschalten":"Einschalten"}</button></div>
+  ${!on&&P.sameBackup?`<button class="btn ghost block" data-act="sameRestore">Tage wie vor dem Angleichen (${new Date(P.sameBackup.d+"T12:00:00").toLocaleDateString("de-DE")}) wiederherstellen</button>`:""}</div>`}
 function finishWorkout(){
  const A=M.active;/* Satztyp und Supersatz mitspeichern (sonst zählen Aufwärmsätze nach dem Speichern als Arbeitssätze).
     Aufwärmsätze nur, wenn abgehakt; Arbeitssätze wie bisher, wenn abgehakt oder Wiederholungen eingetragen. */
  const exercises=A.exercises.map(e=>{const o={ex:e.ex,target:e.target,sets:e.sets.filter(s=>s.type==="warm"?s.done:(s.done||(s.reps!=null&&s.reps!==""))).map(s=>{const x={kg:num(s.kg)||0,reps:num(s.reps)||0,rir:s.rir};if(s.type)x.type=s.type;return x})};if(e.ss)o.ss=e.ss;return o}).filter(e=>e.sets.length);
  if(!exercises.length){openConfirm("Noch kein Satz eingetragen. Training trotzdem beenden?","Beenden ohne Speichern",()=>{M.active=null;persist("main");stopRest();render()});return}
- const w={id:A.id,date:A.date,start:A.start,end:Date.now(),dayName:A.dayName,planDay:A.planDay,planId:A.planId,deload:!!A.deload,exercises};WORKOUTS[A.id]=w;M.active=null;saveWorkingWeights(w);persist("workouts/"+A.id,true);persist("main",true);stopRest();
+ const w={id:A.id,date:A.date,start:A.start,end:Date.now(),dayName:A.dayName,planDay:A.planDay,planId:A.planId,deload:!!A.deload,exercises};WORKOUTS[A.id]=w;
+ const P0=M.plan;if(sameOn(P0)&&A.planId&&P0.id===A.planId&&A.planDay!=null&&P0.days[A.planDay]){linkSync();if(PL.workoutToDay(P0,A)){const sib=PL.sameSiblings(P0,A.planDay).map(j=>P0.days[j].name);(P0.log=P0.log||[]).unshift({d:today(),t:`${P0.days[A.planDay].name}: Ablauf aus dem Training übernommen${sib.length?` (auch für ${sib.join(", ")})`:""}`});UI.sameMsg=`Ablauf übernommen: ${[P0.days[A.planDay].name,...sib].join(" und ")} ${sib.length?"laufen":"läuft"} beim nächsten Mal wie heute.`}}M.active=null;saveWorkingWeights(w);persist("workouts/"+A.id,true);persist("main",true);stopRest();
  try{wakeLock&&wakeLock.release()}catch(e){}
  render();
  const msg=`Gespeichert: ${exercises.reduce((s,e)=>s+e.sets.length,0)} Sätze, ${fmt(volume(w))} kg Volumen`;
  summarySheet(w);
+ if(UI.sameMsg){const m=UI.sameMsg;UI.sameMsg=null;setTimeout(()=>toast(m),600)}
 }
 function feedbackSheet(w){
  SH={fb:w,pain:[]};
