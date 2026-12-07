@@ -177,9 +177,10 @@ Vorhandene Übungen der App (matches, id=Name): ${L.exercises.map(([k, v]) => k 
 Aufgabe:
 1. Erkenne das Gerät (Hersteller, Modell oder Nummer, falls ein Schild lesbar ist) und die Übung, für die es gebaut ist.
 2. Wenn eine vorhandene Übung der App passt, setze matches auf deren id, sonst null. Wähle equipment aus der Liste oder null.
-3. Gewichtsstufen: Lies auf dem Gewichtsblock (Steckgewicht) ALLE aufgedruckten Werte von oben bis unten ab, in Einheit des Aufdrucks.
+3. Gewichtsstufen sind optional. Nur wenn ein Gewichtsblock (Steckgewicht) zu sehen ist: Lies ALLE aufgedruckten Werte von oben bis unten ab, in Einheit des Aufdrucks.
    Nicht die Stiftposition bestimmen. Zusatzgewichte (z. B. kleine 2,5-kg-Aufsteckgewichte oder ein Schiebegewicht) gehören in addons.
-   Sind die Werte nicht lesbar, setze weights.visible auf false und steps auf [], statt zu raten.
+   Ist kein Gewichtsblock zu sehen (z. B. nur eine Hantelbank für eine Kurzhantel-Übung) oder sind die Werte nicht lesbar, setze weights.visible auf false und steps auf [] – das ist in Ordnung, nicht raten.
+   Eine Bank ohne Stange mit Ablage spricht für eine Kurzhantel-Übung (kind db); berücksichtige die Zusatzangaben des Nutzers.
 4. Schreibe eine kurze deutsche Anleitung: Einstellung am Gerät (Sitz, Polster, Griffe), 3–5 Ausführungsschritte, 2–3 typische Fehler.${machineHint(L)}`;
 }
 /* Zusatzangaben des Nutzers zum Foto (Übungsname, Hersteller, Griff, Höchstgewicht …) */
@@ -189,7 +190,7 @@ function machineHint(L) {
 }
 const MACHINE_JSON = `{"exercise":{"name":"Latziehen am Kabelzug","matches":"latpull","muscle":"back","secondary":{"biceps":0.5},"pattern":"vpull","kind":"c","compound":true,"equipment":"latpull","device":"gym80 3020 Rückenzugmaschine","rep_min":8,"rep_max":12,"setup":"Knierolle so, dass die Oberschenkel fest anliegen.","steps":["…"],"mistakes":["…"]},"weights":{"visible":true,"unit":"kg","steps":[5,10,15],"addons":[2.5],"note":"kurzer Hinweis"},"confidence":"hoch","notes":"max. 1 Satz"}`;
 function promptMachine(L) {
-  return `Du bist erfahrener Fitnesstrainer. Auf den Fotos ist ein Trainingsgerät im Studio, eventuell auch sein Gewichtsblock.
+  return `Du bist erfahrener Fitnesstrainer. Auf den Fotos ist ein Trainingsgerät oder eine Bank im Studio, eventuell auch ein Gewichtsblock.
 ${machineRules(L)}
 Antworte NUR mit JSON in genau diesem Format, ohne weiteren Text:
 ${MACHINE_JSON}
@@ -197,7 +198,7 @@ ${MACHINE_JSON}
 }
 /* Für die ChatGPT- oder Gemini-App: Kurzfassung für dich + kopierbarer Datenblock */
 function promptChatMachine(L) {
-  return `Analysiere das angehängte Foto meines Trainingsgeräts (und ggf. das Foto vom Gewichtsblock) für meine Fitness-App.
+  return `Analysiere das angehängte Foto meines Trainingsgeräts bzw. meiner Bank (und ggf. das Foto vom Gewichtsblock) für meine Fitness-App.
 ${machineRules(L)}
 Antworte in genau zwei Teilen:
 TEIL 1: Zwei Sätze: welches Gerät und welche Übung, und welche Gewichtsstufen du ablesen konntest.

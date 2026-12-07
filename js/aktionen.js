@@ -20,6 +20,7 @@ document.addEventListener("click",e=>{
  case"setVoice":{const ei=d.ei!=null&&d.ei!==""?+d.ei:(SH&&SH.focus?SH.focus.ei:null);setVoice(ei);break}
  case"setVoiceCancel":setVoiceStop(false);break;
  case"setVoiceText":{const t=($("#vsIn")||{}).value||"";if(!t.trim()){toast("Bitte sag oder tippe Gewicht und Wiederholungen.");break}setVoiceApply(t.trim(),SH&&SH.vsPos?SH.vsPos.ei:null);break}
+ case"gearShow2":if(SH&&SH.gear){gearKeep();SH.gear.show2=true;gearRender()}break;
  case"gearNew":gearSheet(d.id||null);break;
  case"gearDay":gearSheet(null,{day:d.d!=null&&d.d!==""&&d.d!=="undefined"?+d.d:null,rep:d.i!=null?+d.i:null});break;
  case"gearCam":SH.gear.slot=+d.i;$("#gearCamIn").click();break;
@@ -257,6 +258,7 @@ async function exportData(){M.lastBackup=new Date().toISOString();persist("main"
 $("#gearCamIn").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(f&&SH&&SH.gear)gearPick(f,SH.gear.slot||0)});
 $("#gearGalIn").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(f&&SH&&SH.gear)gearPick(f,SH.gear.slot||0)});
 document.addEventListener("input",e=>{const t=e.target;if(!t)return;if(t.id==="gearIn"&&t.value.includes("{"))gearParse(t.value);if(t.id==="gInfo"&&SH&&SH.gear)SH.gear.info=t.value});
+document.addEventListener("change",e=>{const t=e.target;if(t&&t.id==="gK"&&SH&&SH.gear){const sc=$("#sheet"),y=sc?sc.scrollTop:0;gearKeep();gearRender();const s2=$("#sheet");if(s2)s2.scrollTop=y}});
 $("#importIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;let j;try{j=JSON.parse(await f.text())}catch(err){toast("Das ist keine gültige Sicherungsdatei.");return}
  if(!j||j.app!=="eisen-teller"||!j.M){toast("Das ist keine Sicherung der Cans Fitness App.");return}
  const nW=Object.keys(j.WORKOUTS||{}).length,nD=Object.keys(j.DAYS||{}).length,newW=Object.keys(j.WORKOUTS||{}).filter(id=>!WORKOUTS[id]).length;
