@@ -102,7 +102,7 @@ function gearForm(){const G=SH.gear,R=G.res||{},ex=G.attach&&EXMAP[G.attach],w=R
   ${W.addons?`<label class="f">Zusatzgewicht (optional, z. B. 2,5)<input id="gA" inputmode="decimal" autocomplete="off" value="${esc(addTxt)}" placeholder="–"></label>`:""}
   <div class="small muted">${W.empty}</div>
   ${w.note?`<div class="small muted">${esc(w.note)}</div>`:""}</div>`:""}
- ${G.train?`<div class="card stack"><div class="lbl acc">Ins laufende Training</div><div class="small">${G.train.rep!=null&&!M.active.exercises[G.train.rep].sets.some(x=>x.done)?`Ersetzt heute <b>${esc((EXMAP[M.active.exercises[G.train.rep].ex]||{}).n||"")}</b>.`:G.train.rep!=null?`Kommt direkt nach <b>${esc((EXMAP[M.active.exercises[G.train.rep].ex]||{}).n||"")}</b> (dort sind schon Sätze erledigt).`:"Kommt ans Ende des heutigen Trainings."} Du kannst sofort loslegen.</div></div>`:""}
+ ${G.train?`<div class="card stack"><div class="lbl acc">Ins laufende Training</div><div class="small">${G.train.rep!=null&&!M.active.exercises[G.train.rep].sets.some(x=>x.done)?`Ersetzt heute <b>${esc((EXMAP[M.active.exercises[G.train.rep].ex]||{}).n||"")}</b>.`:G.train.rep!=null?`Kommt direkt nach <b>${esc((EXMAP[M.active.exercises[G.train.rep].ex]||{}).n||"")}</b> (dort sind schon Sätze erledigt).`:(()=>{const c=currentWEx(M.active);return c<0?"Kommt ans Ende des heutigen Trainings.":`Kommt direkt nach <b>${esc((EXMAP[M.active.exercises[c].ex]||{}).n||"")}</b> (dort trainierst du gerade).`})()} Du kannst sofort loslegen.</div></div>`:""}
  ${mode!=="attach"&&days.length?`<div class="card stack"><div class="lbl acc">${G.train?"Auch im Trainingsplan speichern?":"In den Trainingsplan"}</div>
   <select id="gDay"><option value="-1">${G.train?"Nein, nur heute":"Nur speichern (Übungsbibliothek)"}</option>${days.map((d,i)=>`<option value="${i}" ${i===di?"selected":""}>${esc(d.name)}</option>`).join("")}</select>
   ${di>=0&&days[di]?`<select id="gRep"><option value="-1">zusätzlich</option>${days[di].items.map((it,k)=>`<option value="${k}" ${(G.rep!=null?G.rep===k:match&&it.ex===match.id)?"selected":""}>statt ${esc((EXMAP[it.ex]||{}).n||it.ex)}</option>`).join("")}</select>`:""}
@@ -156,7 +156,7 @@ async function gearSave(){gearKeep();const G=SH.gear,R=G.res||{};const mode=G.mo
  if(G.train&&M.active&&mode!=="attach"){const A=M.active;let at=gearToWorkout(A,id,G);
   persist("main");closeSheet();render();
   toast(`${ex.n} ist im Training${G.day>=0&&M.plan&&M.plan.days[G.day]?` und dauerhaft in „${M.plan.days[G.day].name}“`:" (nur heute)"}${stack?` · ${stack.length} Stufen`:""}`);
-  setTimeout(()=>{const c=document.querySelector(`.wex[data-ei="${at}"]`);if(c)c.scrollIntoView({behavior:"smooth",block:"start"})},120);return}
+  scrollToWEx(at);return}
  persist("main");closeSheet();render();
  toast(`${ex.n}: ${mode==="new"?"als eigene Übung gespeichert":"Foto"+(stack?" und Gewichtsstufen":"")+" gespeichert"}${stack?` · ${stack.length} Stufen`:""}`);
  setTimeout(()=>exInfoSheet(id),250)}
@@ -166,8 +166,8 @@ function gearToWorkout(A,id,G){const ri=G.train.rep,P=M.plan;
  const have=A.exercises.findIndex(e=>e.ex===id&&e.sets.some(x=>!x.done));if(have>=0)return have;
  const cur=ri!=null?A.exercises[ri]:null,entry=newExEntry(id,item||(cur&&cur.target)||null);
  if(cur&&!cur.sets.some(x=>x.done)){A.exercises[ri]=Object.assign(entry,cur.ss?{ss:cur.ss}:{});return ri}
- if(cur){A.exercises.splice(ri+1,0,entry);return ri+1}
- A.exercises.push(entry);return A.exercises.length-1}
+ if(cur){entry.added=true;A.exercises.splice(ri+1,0,entry);return ri+1}
+ return insertWEx(A,entry)}
 /* Eigene Übung entfernen: aus Bibliothek und Plan; Verlauf bleibt lesbar (Übung wird nur ausgeblendet) */
 function customHide(id){const c=(M.custom||[]).find(x=>x.id===id);if(!c)return;c.hidden=true;
  if(M.plan)M.plan.days.forEach(d=>{d.items=d.items.filter(it=>it.ex!==id)});applyCustom();persist("main");closeSheet();render();toast(`${c.n} entfernt`)}

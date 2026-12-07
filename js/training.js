@@ -355,3 +355,14 @@ function setVoiceApply(text,ei){const A=M.active;if(!A)return;const r=Sprache.pa
  if(UI.view==="train")render();focusSheet(pos.ei,pos.si);
  const f=$("#sheet .focus");if(f){const d=document.createElement("div");d.className="status";d.id="vsetHeard";d.innerHTML=`${micIcon(16)} „${esc(text)}“ → <b>${esc(got)}</b>${named!=null&&named!==ei?` · ${esc(ex.n)}`:""}`;f.children[0].after(d)}
  if(r.save&&s.reps){const b=document.querySelector('#sheet [data-act="fSave"]');if(b)b.click()}}
+/* Neue Übungen im laufenden Training: direkt hinter die Übung, an der gerade trainiert wird
+   (zuletzt erledigter Satz; ältere Trainings ohne Zeitstempel: hinterste Übung mit erledigten Sätzen).
+   Supersätze bleiben zusammen; mehrere neue Übungen kommen in der Reihenfolge, in der du sie hinzufügst. */
+function currentWEx(A){let best=-1,t=-1,last=-1;A.exercises.forEach((e,i)=>e.sets.forEach(x=>{if(!x.done)return;last=i;if((x.at||0)>t){t=x.at||0;best=i}}));return t>0?best:last}
+function insertWEx(A,entry){entry.added=true;const cur=currentWEx(A);let pos;
+ if(cur<0)pos=A.exercises.length;
+ else{pos=cur+1;const inf=ssInfo(A,cur);if(inf)pos=Math.max(pos,inf.idx[inf.idx.length-1]+1);
+  while(pos<A.exercises.length&&A.exercises[pos].added&&!A.exercises[pos].sets.some(x=>x.done))pos++}
+ A.exercises.splice(pos,0,entry);return pos}
+function insertMsg(A,at){const prev=at>0&&A.exercises[at-1];return at===A.exercises.length-1&&currentWEx(A)<0?"am Ende hinzugefügt":prev?`nach ${(EXMAP[prev.ex]||{}).n||"der aktuellen Übung"} eingefügt`:"hinzugefügt"}
+function scrollToWEx(at){setTimeout(()=>{const c=document.querySelector(`.wex[data-ei="${at}"]`);if(c)c.scrollIntoView({behavior:"smooth",block:"start"})},120)}
