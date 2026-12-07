@@ -160,7 +160,7 @@ document.addEventListener("click",e=>{
   if(d.k==="kg"){const st=ex&&ex.kind==="bw"?1:(PL.stepFor(ex,(M.plan&&M.plan.opts&&M.plan.opts.level)||"int")||2.5);const cur=num($("#fKg").value)||0;s.kg=Math.max(0,Math.round((cur+(+d.n)*Math.min(st,2.5))*100)/100);$("#fKg").value=s.kg}
   else{const cur=num($("#fReps").value)||0;s.reps=Math.max(0,cur+(+d.n));$("#fReps").value=s.reps}persist("main");break}
  case"fRir":{const p=SH.focus,s=M.active.exercises[p.ei].sets[p.si];s.rir=+d.r;document.querySelectorAll(".rirbar .rb").forEach(x=>x.classList.toggle("on",+x.dataset.r===s.rir));persist("main");break}
- case"fSave":{const p=SH.focus,e=M.active.exercises[p.ei],s=e.sets[p.si];s.kg=num($("#fKg").value);s.reps=num($("#fReps").value);if(!s.reps){toast("Bitte Wiederholungen eintragen.");break}s.done=true;
+ case"fSave":{const p=SH.focus,e=M.active.exercises[p.ei],s=e.sets[p.si];s.kg=num($("#fKg").value);s.reps=num($("#fReps").value);if(!s.reps){toast("Bitte Wiederholungen eintragen.");break}s.done=true;s.at=Date.now();
   const nx=e.sets[p.si+1];if(nx&&nx.kg==null&&s.kg!=null)nx.kg=s.kg;const adjF=s.type!=="warm"?adjustFollowing(p.ei,p.si):null;persist("main");startRest((e.target&&e.target.rest)||M.settings.rest||90);render();
   const n=nextOpenSet();if(n){if(n.ei===p.ei&&e.sets[n.si].kg==null)e.sets[n.si].kg=s.kg;focusSheet(n.ei,n.si);toast(adjF&&n.ei===p.ei?`Gespeichert. Nächster Satz: ${adjTxt(adjF)}`:`Satz gespeichert: ${fmt(s.kg,1)} kg × ${s.reps}`)}else{closeSheet();toast("Alle Sätze erledigt. Tippe auf Fertig.")}break}
  case"mFb":{const m=d.m,v=+d.v;if(SH.mfb[m]===v){delete SH.mfb[m];b.classList.remove("on")}else{SH.mfb[m]=v;b.parentElement.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c===b))}break}
@@ -197,7 +197,7 @@ document.addEventListener("click",e=>{
  case"finish":finishWorkout();break;
  case"cancelW":openConfirm("Training verwerfen? Eingetragene Sätze gehen verloren.","Verwerfen",()=>{M.active=null;persist("main");stopRest();render()});break;
  case"confirmYes":{const f=SH.confirm;closeSheet();f&&f();break}
- case"addWEx":exPicker(id=>{M.active.exercises.push(newExEntry(id,null));persist("main");closeSheet();render()},"Übung hinzufügen");break;
+ case"addWEx":exPicker(id=>{const at=insertWEx(M.active,newExEntry(id,null));persist("main");closeSheet();render();scrollToWEx(at);toast(`${EXMAP[id].n} ${insertMsg(M.active,at)}`)},"Übung hinzufügen");break;
  case"addSet":{const ex=M.active.exercises[+d.ei];const last=ex.sets[ex.sets.length-1];ex.sets.push({kg:last?last.kg:null,reps:null,rir:null,done:false});persist("main");render();break}
  case"openReport":UI.statTab="report";UI.repW=-1;location.hash="verlauf";break;
  case"theme":try{localStorage.setItem("et-theme",d.t)}catch(e){}applyTheme();render();break;
@@ -221,7 +221,7 @@ document.addEventListener("click",e=>{
  case"rmWEx":M.active.exercises.splice(SH.ei,1);persist("main");closeSheet();render();break;
  case"rir":case"done":{const row=b.closest(".setrow");const ei=+row.dataset.ei,si=+row.dataset.si;const s=M.active.exercises[ei].sets[si];
   if(a==="rir"){const r=+d.r;s.rir=s.rir===r?null:r;row.querySelectorAll(".rb").forEach(x=>x.classList.toggle("on",+x.dataset.r===s.rir))}
-  else{s.done=!s.done;if(s.done){s.kg=num(row.querySelector('[data-w="kg"]').value);s.reps=num(row.querySelector('[data-w="reps"]').value);if(s.reps==null){const tg=M.active.exercises[ei].target;if(s.goal!=null||tg){s.reps=s.goal!=null?s.goal:tg.repMax;row.querySelector('[data-w="reps"]').value=s.reps}}{const nx=ssNext(M.active,ei,si);if(s.type==="drop"){}else if(s.type==="warm")startRest(45);else if(nx!=null){stopRest&&R&&stopRest();toast(`Supersatz: weiter mit ${EXMAP[M.active.exercises[nx].ex].n}`);const el=document.querySelector(`.wex[data-ei="${nx}"]`);if(el)el.scrollIntoView({behavior:"smooth",block:"start"})}else startRest((M.active.exercises[ei].target&&M.active.exercises[ei].target.rest)||M.settings.rest||90)}const nxt=M.active.exercises[ei].sets[si+1];if(nxt&&nxt.kg==null&&s.kg!=null&&s.type!=="warm"){nxt.kg=s.kg;const ni=document.getElementById(`w${ei}_${si+1}_kg`);if(ni)ni.value=inNum(s.kg)}
+  else{s.done=!s.done;if(s.done){s.at=Date.now();s.kg=num(row.querySelector('[data-w="kg"]').value);s.reps=num(row.querySelector('[data-w="reps"]').value);if(s.reps==null){const tg=M.active.exercises[ei].target;if(s.goal!=null||tg){s.reps=s.goal!=null?s.goal:tg.repMax;row.querySelector('[data-w="reps"]').value=s.reps}}{const nx=ssNext(M.active,ei,si);if(s.type==="drop"){}else if(s.type==="warm")startRest(45);else if(nx!=null){stopRest&&R&&stopRest();toast(`Supersatz: weiter mit ${EXMAP[M.active.exercises[nx].ex].n}`);const el=document.querySelector(`.wex[data-ei="${nx}"]`);if(el)el.scrollIntoView({behavior:"smooth",block:"start"})}else startRest((M.active.exercises[ei].target&&M.active.exercises[ei].target.rest)||M.settings.rest||90)}const nxt=M.active.exercises[ei].sets[si+1];if(nxt&&nxt.kg==null&&s.kg!=null&&s.type!=="warm"){nxt.kg=s.kg;const ni=document.getElementById(`w${ei}_${si+1}_kg`);if(ni)ni.value=inNum(s.kg)}
    const adj=s.type!=="warm"?adjustFollowing(ei,si):null;if(adj){persist("main");render();toast(`Nächste Sätze: ${adjTxt(adj)}`)}}row.classList.toggle("done",s.done)}
   persist("main");break}
  case"restAdj":if(R){R.end+=(+d.n)*1000;R.beeped=false;tickRest()}break;
