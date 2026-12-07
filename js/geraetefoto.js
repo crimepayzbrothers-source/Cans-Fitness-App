@@ -33,6 +33,10 @@ function gearLists(hint){return{hint:String(hint||"").trim(),muscles:Object.from
  patterns:Object.keys(PL.PAT),equipment:EQ.filter(e=>e.g!=="cardio").map(e=>[e.id,e.n]),exercises:EX.filter(e=>!e.custom&&!PL.isCardio(e.id)).map(e=>[e.id,e.n])}}
 function gearSheet(attach,ctx){const c=ctx||{},G={attach:attach||null,imgs:[null,null],res:null,step:"cap"};const days=M.plan&&M.plan.days||[];
  if(c.day!=null&&!isNaN(c.day)&&days[c.day]){G.day=c.day;if(c.rep!=null&&!isNaN(c.rep)&&days[c.day].items[c.rep])G.rep=c.rep}
+ if(c.train&&M.active){const A=M.active,ri=c.train.rep!=null&&A.exercises[c.train.rep]?c.train.rep:null;G.train={rep:ri};
+  // Standard: dauerhaft in den Plan-Tag dieses Trainings (bei Ersetzen: an die Stelle der ersetzten Übung)
+  const pd=A.planDay!=null&&M.plan&&A.planId===M.plan.id&&days[A.planDay]?A.planDay:-1;G.day=pd;
+  if(pd>=0&&ri!=null){const k=days[pd].items.findIndex(it=>it.ex===A.exercises[ri].ex);G.rep=k}else G.rep=-1}
  SH={gear:G};gearRender()}
 function gearRender(){const G=SH&&SH.gear;if(!G)return;const ex=G.attach&&EXMAP[G.attach];let body="";
  const cfg=aiCfg();
@@ -40,7 +44,7 @@ function gearRender(){const G=SH&&SH.gear;if(!G)return;const ex=G.attach&&EXMAP[
   const slot=(i,lbl,hint)=>{const im=G.imgs[i];return`<div class="card stack gearslot"><div class="row"><b class="grow">${lbl}</b>${im?`<button class="linkbtn" data-act="gearClr" data-i="${i}">entfernen</button>`:""}</div>
    ${im?`<img class="gearprev" src="${im.prev}" alt="${lbl}">`:`<div class="small muted">${hint}</div>`}
    <div class="row"><button class="btn ${im?"ghost":"primary"} grow" data-act="gearCam" data-i="${i}">${camIcon(18)} Kamera</button><button class="btn ghost grow" data-act="gearGal" data-i="${i}">Galerie</button></div></div>`};
-  body=`${ex?`<div class="small">Für: <b>${esc(ex.n)}</b> – Foto ersetzt die Animation. Ein Foto vom Gewichtsblock ist freiwillig; damit ersetzen die echten Stufen die festen Schritte.</div>`:`${G.day!=null&&(M.plan||{}).days?`<div class="small">Für: <b>${esc(M.plan.days[G.day].name)}</b>${G.rep!=null?` – statt <b>${esc((EXMAP[M.plan.days[G.day].items[G.rep].ex]||{}).n||"")}</b>`:""}</div>`:""}<div class="small muted">Ein Foto vom Gerät oder der Bank genügt: Die KI erkennt die Übung und schreibt eine Anleitung. Gewichtsstufen sind freiwillig. Du prüfst alles, bevor es gespeichert wird.</div>`}
+  body=`${ex?`<div class="small">Für: <b>${esc(ex.n)}</b> – Foto ersetzt die Animation. Ein Foto vom Gewichtsblock ist freiwillig; damit ersetzen die echten Stufen die festen Schritte.</div>`:`${G.train?`<div class="small">Fürs laufende Training${G.train.rep!=null?` – statt <b>${esc((EXMAP[M.active.exercises[G.train.rep].ex]||{}).n||"")}</b>`:""}</div>`:G.day!=null&&G.day>=0&&(M.plan||{}).days?`<div class="small">Für: <b>${esc(M.plan.days[G.day].name)}</b>${G.rep!=null?` – statt <b>${esc((EXMAP[M.plan.days[G.day].items[G.rep].ex]||{}).n||"")}</b>`:""}</div>`:""}<div class="small muted">Ein Foto vom Gerät oder der Bank genügt: Die KI erkennt die Übung und schreibt eine Anleitung. Gewichtsstufen sind freiwillig. Du prüfst alles, bevor es gespeichert wird.</div>`}
    ${slot(0,"Gerät oder Bank","Das ganze Gerät, gern mit Typenschild (z. B. gym80-Nummer). Bei Kurzhantel-Übungen reicht die Bank.")}
    ${G.imgs[1]||G.show2?slot(1,"Gewichtsblock (optional)","Nur bei Maschinen mit Steckgewicht: alle Zahlen lesbar, von oben bis unten. Die Stiftposition ist egal."):`<button class="btn ghost block" data-act="gearShow2">＋ Gewichtsblock fotografieren (optional)</button>`}
    <label class="f">Zusatzinfos (optional)<textarea id="gInfo" rows="2" placeholder="z. B. „Latzug eng, neutraler Griff“, „Technogym Selection“, „Block bis 100 kg, oben 2,5-kg-Zusatz“">${esc(G.info||"")}</textarea></label>
@@ -98,8 +102,9 @@ function gearForm(){const G=SH.gear,R=G.res||{},ex=G.attach&&EXMAP[G.attach],w=R
   ${W.addons?`<label class="f">Zusatzgewicht (optional, z. B. 2,5)<input id="gA" inputmode="decimal" autocomplete="off" value="${esc(addTxt)}" placeholder="–"></label>`:""}
   <div class="small muted">${W.empty}</div>
   ${w.note?`<div class="small muted">${esc(w.note)}</div>`:""}</div>`:""}
- ${mode!=="attach"&&days.length?`<div class="card stack"><div class="lbl acc">In den Trainingsplan</div>
-  <select id="gDay"><option value="-1">Nur speichern (Übungsbibliothek)</option>${days.map((d,i)=>`<option value="${i}" ${i===di?"selected":""}>${esc(d.name)}</option>`).join("")}</select>
+ ${G.train?`<div class="card stack"><div class="lbl acc">Ins laufende Training</div><div class="small">${G.train.rep!=null&&!M.active.exercises[G.train.rep].sets.some(x=>x.done)?`Ersetzt heute <b>${esc((EXMAP[M.active.exercises[G.train.rep].ex]||{}).n||"")}</b>.`:G.train.rep!=null?`Kommt direkt nach <b>${esc((EXMAP[M.active.exercises[G.train.rep].ex]||{}).n||"")}</b> (dort sind schon Sätze erledigt).`:"Kommt ans Ende des heutigen Trainings."} Du kannst sofort loslegen.</div></div>`:""}
+ ${mode!=="attach"&&days.length?`<div class="card stack"><div class="lbl acc">${G.train?"Auch im Trainingsplan speichern?":"In den Trainingsplan"}</div>
+  <select id="gDay"><option value="-1">${G.train?"Nein, nur heute":"Nur speichern (Übungsbibliothek)"}</option>${days.map((d,i)=>`<option value="${i}" ${i===di?"selected":""}>${esc(d.name)}</option>`).join("")}</select>
   ${di>=0&&days[di]?`<select id="gRep"><option value="-1">zusätzlich</option>${days[di].items.map((it,k)=>`<option value="${k}" ${(G.rep!=null?G.rep===k:match&&it.ex===match.id)?"selected":""}>statt ${esc((EXMAP[it.ex]||{}).n||it.ex)}</option>`).join("")}</select>`:""}
   <div class="small muted">Gespeichert bleibt die Übung dauerhaft und kommt im nächsten Training dieses Tages automatisch dran.</div></div>`:""}
  <button class="btn primary block" data-act="gearSave">Speichern</button><div id="gearStat"></div>`}
@@ -148,9 +153,21 @@ async function gearSave(){gearKeep();const G=SH.gear,R=G.res||{};const mode=G.mo
   if(G.rep>=0&&day.items[G.rep]){const old=day.items[G.rep];day.items[G.rep]=Object.assign({},old,{ex:id,m:ex.m},c&&c.rep?{repMin:c.rep[0],repMax:c.rep[1]}:{});delete day.items[G.rep].orig;delete day.items[G.rep].missing}
   else if(!day.items.some(it=>it.ex===id))day.items.push(item);
   (M.plan.log=M.plan.log||[]).unshift({d:today(),t:`${ex.n} per Foto ${G.rep>=0?"eingesetzt":"hinzugefügt"} (${day.name})`})}
+ if(G.train&&M.active&&mode!=="attach"){const A=M.active;let at=gearToWorkout(A,id,G);
+  persist("main");closeSheet();render();
+  toast(`${ex.n} ist im Training${G.day>=0&&M.plan&&M.plan.days[G.day]?` und dauerhaft in „${M.plan.days[G.day].name}“`:" (nur heute)"}${stack?` · ${stack.length} Stufen`:""}`);
+  setTimeout(()=>{const c=document.querySelector(`.wex[data-ei="${at}"]`);if(c)c.scrollIntoView({behavior:"smooth",block:"start"})},120);return}
  persist("main");closeSheet();render();
  toast(`${ex.n}: ${mode==="new"?"als eigene Übung gespeichert":"Foto"+(stack?" und Gewichtsstufen":"")+" gespeichert"}${stack?` · ${stack.length} Stufen`:""}`);
  setTimeout(()=>exInfoSheet(id),250)}
+/* Fotografierte Übung ins laufende Training übernehmen; gibt die Position zurück */
+function gearToWorkout(A,id,G){const ri=G.train.rep,P=M.plan;
+ const item=G.day>=0&&P&&P.days[G.day]?P.days[G.day].items.find(it=>it.ex===id):null;
+ const have=A.exercises.findIndex(e=>e.ex===id&&e.sets.some(x=>!x.done));if(have>=0)return have;
+ const cur=ri!=null?A.exercises[ri]:null,entry=newExEntry(id,item||(cur&&cur.target)||null);
+ if(cur&&!cur.sets.some(x=>x.done)){A.exercises[ri]=Object.assign(entry,cur.ss?{ss:cur.ss}:{});return ri}
+ if(cur){A.exercises.splice(ri+1,0,entry);return ri+1}
+ A.exercises.push(entry);return A.exercises.length-1}
 /* Eigene Übung entfernen: aus Bibliothek und Plan; Verlauf bleibt lesbar (Übung wird nur ausgeblendet) */
 function customHide(id){const c=(M.custom||[]).find(x=>x.id===id);if(!c)return;c.hidden=true;
  if(M.plan)M.plan.days.forEach(d=>{d.items=d.items.filter(it=>it.ex!==id)});applyCustom();persist("main");closeSheet();render();toast(`${c.n} entfernt`)}
