@@ -1,6 +1,6 @@
 // Cans Fitness App – Offline-Cache. Bei Änderungen an der App die Versionsnummer erhöhen.
-const CACHE = "et-v48";
-const SHELL = ["./", "./index.html", "./planner.js?v=31", "./ai.js?v=27", "./sprache.js?v=2", "./figure.js?v=23", "./manifest.webmanifest", "./icon-192-v2.png", "./icon-512-v2.png", "./apple-touch-icon-v2.png", "./geraete.js?v=2", "./figure3d.js?v=4", "./three.module.min.js", "./three.core.min.js", "./fonts/barlow-400.woff", "./fonts/barlow-500.woff", "./fonts/barlow-600.woff", "./fonts/exo2-var.woff", "./css/app.css?v=13", "./js/basis.js?v=4", "./js/training.js?v=10", "./js/ernaehrung.js?v=8", "./js/plan.js?v=5", "./js/geraetefoto.js?v=5", "./js/ansichten.js?v=12", "./js/profil.js?v=2", "./js/aktionen.js?v=16", "./js/start.js?v=2"];
+const CACHE = "et-v49";
+const SHELL = ["./", "./index.html", "./planner.js?v=31", "./ai.js?v=27", "./sprache.js?v=2", "./figure.js?v=23", "./manifest.webmanifest", "./icon-192-v2.png", "./icon-512-v2.png", "./apple-touch-icon-v2.png", "./geraete.js?v=2", "./figure3d.js?v=4", "./three.module.min.js", "./three.core.min.js", "./fonts/barlow-400.woff", "./fonts/barlow-500.woff", "./fonts/barlow-600.woff", "./fonts/exo2-var.woff", "./css/app.css?v=14", "./js/basis.js?v=4", "./js/training.js?v=11", "./js/ernaehrung.js?v=8", "./js/plan.js?v=5", "./js/geraetefoto.js?v=6", "./js/ansichten.js?v=12", "./js/profil.js?v=2", "./js/aktionen.js?v=17", "./js/start.js?v=2"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

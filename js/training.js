@@ -210,7 +210,7 @@ function vTrain(){
   ${ei===0&&e.sets.length&&!swipeKnown()?`<div class="small muted swipehint">Tipp: Satz nach links wischen zum Löschen.</div>`:""}
   <div class="row"><button class="addline grow" data-act="addSet" data-ei="${ei}">＋ Satz</button>${e.sets.some(x=>!x.done)?`<button class="iconbtn" data-act="setVoice" data-ei="${ei}" aria-label="Satz sprechen">${micIcon(18)}</button><button class="btn sm primary" data-act="focus" data-ei="${ei}">Satz starten</button>`:""}</div></div>`}).join("")}
  ${A.exercises.length>1?`<button class="btn ghost block" data-act="wSortOn">↕ Reihenfolge ändern</button>`:""}
- <button class="btn ghost block" data-act="addWEx">＋ Übung hinzufügen</button>
+ <div class="row"><button class="btn ghost grow" data-act="addWEx">＋ Übung hinzufügen</button><button class="btn ghost grow" data-act="gearTrain">${camIcon(18)} Per Gerätefoto</button></div>
  <button class="btn danger block" data-act="cancelW">Training verwerfen</button></div>`;
 }
 /* Ausdauergeräte: „Stufe“ und „Min“ statt kg und Wdh. */
