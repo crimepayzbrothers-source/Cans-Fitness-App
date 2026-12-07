@@ -16,14 +16,14 @@ function photoBlock(ex){const p=exPhoto(ex.id);if(!p)return"";
 
 /* Gewichtsstufen-Karte in der Anleitung (für alle Übungen mit Gewicht) */
 function stackCard(ex){if(!ex||ex.kind==="bw"||PL.isCardio(ex.id))return"";const st=(M.stacks||{})[ex.id];
- if(SH&&SH.stEdit===ex.id)return`<div class="card stack"><div class="lbl acc">Gewichtsstufen am Gerät</div>
+ if(SH&&SH.stEdit===ex.id)return`<div class="card stack"><div class="lbl acc">${ex.kind==="db"||ex.kind==="kb"?"Verfügbare Hanteln":"Gewichtsstufen am Gerät"}</div>
   <label class="f">Alle Stufen in kg, mit Komma oder Leerzeichen getrennt<textarea id="stIn" rows="3" placeholder="z. B. 5 10 15 20 25 30 …">${(st||[]).map(v=>inNum(v)).join("  ")}</textarea></label>
   <div class="row"><button class="btn primary grow" data-act="stSave" data-id="${ex.id}">Speichern</button><button class="btn ghost grow" data-act="stCancel">Abbrechen</button></div>
   ${st?`<button class="linkbtn" data-act="stDel" data-id="${ex.id}">Stufen entfernen (wieder feste Schritte)</button>`:""}</div>`;
- return`<div class="card stack"><div class="row"><div class="lbl acc grow">Gewichtsstufen am Gerät</div><button class="btn sm ghost" data-act="stEdit" data-id="${ex.id}">Bearbeiten</button></div>
+ return`<div class="card stack"><div class="row"><div class="lbl acc grow">${ex.kind==="db"||ex.kind==="kb"?"Verfügbare Hanteln":"Gewichtsstufen am Gerät"}</div><button class="btn sm ghost" data-act="stEdit" data-id="${ex.id}">Bearbeiten</button></div>
   ${st?`<div class="small">${st.length} Stufen: <span class="num">${fmtStack(st)}</span></div><div class="small muted">Empfehlungen und Anpassungen im Training nutzen genau diese Werte.</div>`
-  :`<div class="small muted">Noch keine hinterlegt: Die App rechnet mit festen Schritten (${fmt(PL.stepFor(ex)||2.5,1)} kg). Fotografiere den Gewichtsblock, dann passen die Vorschläge zu deinem Gerät.</div>`}
-  <button class="btn ghost block" data-act="gearNew" data-id="${ex.id}">📷 Foto vom Gerät / Gewichtsblock</button></div>`}
+  :`<div class="small muted">Noch keine hinterlegt: Die App rechnet mit festen Schritten (${fmt(PL.stepFor(ex)||2.5,1)} kg${ex.kind==="db"||ex.kind==="kb"?" je Hantel":""}).${ex.kind==="m"||ex.kind==="c"?" Optional: Gewichtsblock fotografieren oder Stufen eintragen, dann passen die Vorschläge genau zu deinem Gerät.":" Das passt für die meisten Studios; eigene Werte kannst du unter Bearbeiten eintragen."}</div>`}
+  <button class="btn ghost block" data-act="gearNew" data-id="${ex.id}">📷 ${ex.kind==="m"||ex.kind==="c"?"Foto vom Gerät / Gewichtsblock":"Foto vom Gerät"}</button></div>`}
 function fmtStack(st){if(st.length<=12)return st.map(v=>fmt(v,2)).join(" · ");return`${st.slice(0,6).map(v=>fmt(v,2)).join(" · ")} … ${st.slice(-3).map(v=>fmt(v,2)).join(" · ")} kg`}
 /* "5, 10 15;20 kg" → [5,10,15,20] */
 function parseStack(t){return[...new Set(String(t||"").replace(/kg|lbs?/gi," ").split(/[\s;|]+|,(?!\d)/).map(x=>parseFloat(x.replace(",","."))).filter(v=>isFinite(v)&&v>0&&v<1000))].sort((a,b)=>a-b)}
@@ -40,9 +40,9 @@ function gearRender(){const G=SH&&SH.gear;if(!G)return;const ex=G.attach&&EXMAP[
   const slot=(i,lbl,hint)=>{const im=G.imgs[i];return`<div class="card stack gearslot"><div class="row"><b class="grow">${lbl}</b>${im?`<button class="linkbtn" data-act="gearClr" data-i="${i}">entfernen</button>`:""}</div>
    ${im?`<img class="gearprev" src="${im.prev}" alt="${lbl}">`:`<div class="small muted">${hint}</div>`}
    <div class="row"><button class="btn ${im?"ghost":"primary"} grow" data-act="gearCam" data-i="${i}">${camIcon(18)} Kamera</button><button class="btn ghost grow" data-act="gearGal" data-i="${i}">Galerie</button></div></div>`};
-  body=`${ex?`<div class="small">Für: <b>${esc(ex.n)}</b> – Foto ersetzt die Animation, die Gewichtsstufen ersetzen die festen Schritte.</div>`:`${G.day!=null&&(M.plan||{}).days?`<div class="small">Für: <b>${esc(M.plan.days[G.day].name)}</b>${G.rep!=null?` – statt <b>${esc((EXMAP[M.plan.days[G.day].items[G.rep].ex]||{}).n||"")}</b>`:""}</div>`:""}<div class="small muted">Die KI erkennt Gerät und Übung, liest alle Gewichtsstufen vom Block ab und schreibt eine Anleitung. Du prüfst alles, bevor es gespeichert wird.</div>`}
-   ${slot(0,"1. Gerät","Das ganze Gerät, gern mit Typenschild (z. B. gym80-Nummer).")}
-   ${slot(1,"2. Gewichtsblock (empfohlen)","Alle Zahlen auf dem Steckgewicht lesbar, von oben bis unten. Die Stiftposition ist egal.")}
+  body=`${ex?`<div class="small">Für: <b>${esc(ex.n)}</b> – Foto ersetzt die Animation. Ein Foto vom Gewichtsblock ist freiwillig; damit ersetzen die echten Stufen die festen Schritte.</div>`:`${G.day!=null&&(M.plan||{}).days?`<div class="small">Für: <b>${esc(M.plan.days[G.day].name)}</b>${G.rep!=null?` – statt <b>${esc((EXMAP[M.plan.days[G.day].items[G.rep].ex]||{}).n||"")}</b>`:""}</div>`:""}<div class="small muted">Ein Foto vom Gerät oder der Bank genügt: Die KI erkennt die Übung und schreibt eine Anleitung. Gewichtsstufen sind freiwillig. Du prüfst alles, bevor es gespeichert wird.</div>`}
+   ${slot(0,"Gerät oder Bank","Das ganze Gerät, gern mit Typenschild (z. B. gym80-Nummer). Bei Kurzhantel-Übungen reicht die Bank.")}
+   ${G.imgs[1]||G.show2?slot(1,"Gewichtsblock (optional)","Nur bei Maschinen mit Steckgewicht: alle Zahlen lesbar, von oben bis unten. Die Stiftposition ist egal."):`<button class="btn ghost block" data-act="gearShow2">＋ Gewichtsblock fotografieren (optional)</button>`}
    <label class="f">Zusatzinfos (optional)<textarea id="gInfo" rows="2" placeholder="z. B. „Latzug eng, neutraler Griff“, „Technogym Selection“, „Block bis 100 kg, oben 2,5-kg-Zusatz“">${esc(G.info||"")}</textarea></label>
    <div class="small muted">Hilft der KI bei der Zuordnung: Übungsname, Hersteller, Griffvariante, Zielmuskel oder was auf dem Foto schlecht zu sehen ist.</div>
    ${G.imgs[0]||G.imgs[1]?`${cfg&&cfg.key?`<button class="btn primary block" data-act="gearAi">Mit ${esc(AI.PROVIDERS[cfg.provider].name)} analysieren</button>`:""}
@@ -61,12 +61,23 @@ function gearRender(){const G=SH&&SH.gear;if(!G)return;const ex=G.attach&&EXMAP[
  else body=gearForm();
  openSheet(`${sheetHd(ex?"Foto & Gewichtsstufen":"Übung per Foto anlegen")}<div class="stack">${body}</div>`,SH);
 }
+const GEAR_KINDS=[["m","Maschine mit Steckgewicht"],["c","Kabelzug"],["db","Kurzhanteln"],["bb","Langhantel / Scheiben"],["kb","Kettlebell"],["bw","Körpergewicht"]];
+/* Texte der Gewichts-Karte je nach Geräteart; null = keine Gewichte */
+function weightCopy(kind,ex){const step=fmt(PL.stepFor(Object.assign({},ex||{},{kind}))||2.5,1);
+ if(kind==="bw")return null;
+ if(kind==="db"||kind==="kb")return{title:"Verfügbare Hanteln (optional)",label:"Gewichte je Hantel in kg",ph:"z. B. 2 4 6 8 10 12 12,5 15 17,5 20 …",addons:false,
+  empty:`Leer lassen ist in Ordnung: Die App rechnet dann in ${step}-kg-Schritten je Hantel. Ein Foto vom Hantelregal ist nicht nötig.`};
+ if(kind==="bb")return{title:"Gewichtsschritte (optional)",label:"Mögliche Gesamtgewichte in kg",ph:"leer lassen: feste Schritte",addons:false,
+  empty:`Leer lassen ist in Ordnung: Die App rechnet dann in ${step}-kg-Schritten.`};
+ return{title:"Gewichtsstufen (optional)",label:"Alle Stufen in kg",ph:"z. B. 5 10 15 20 … (leer lassen: feste Schritte)",addons:true,
+  empty:`Ohne Stufen rechnet die App in festen ${step}-kg-Schritten. Du kannst sie jederzeit in der Anleitung nachtragen.`}}
 function gearForm(){const G=SH.gear,R=G.res||{},ex=G.attach&&EXMAP[G.attach],w=R.weights||{steps:[],addons:[],unit:"kg"};
  const stackTxt=G.stackTxt!=null?G.stackTxt:(w.steps.length?PL.stackFrom(w.steps,[],w.unit).map(v=>inNum(v)).join("  "):(ex&&(M.stacks||{})[ex.id]||[]).map(v=>inNum(v)).join("  "));
  const addTxt=G.addTxt!=null?G.addTxt:(w.addons||[]).map(v=>inNum(w.unit==="lbs"?Math.round(v*0.4536*10)/10:v)).join(" ");
  const match=R.matches&&EXMAP[R.matches];const mode=G.mode||(ex?"attach":"new");
  const days=M.plan&&M.plan.days||[];const di=G.day!=null?G.day:(()=>{if(!match)return-1;const i=days.findIndex(d=>d.items.some(it=>it.ex===match.id));return i})();
  const imgs=G.imgs.filter(Boolean);
+ const kindNow=mode==="new"?(G.k||R.kind||"m"):((mode==="match"?match:ex)||{}).kind||"m",W=weightCopy(kindNow,ex||match);
  return`${imgs.length?`<div class="row gearthumbs">${imgs.map(im=>`<img src="${im.prev}" alt="">`).join("")}</div>`:""}
  ${G.info?`<div class="small muted">Deine Angaben: „${esc(G.info)}“</div>`:""}${R.notes?`<div class="hint">${esc(R.notes)}</div>`:""}${R.device?`<div class="small">Erkannt: <b>${esc(R.device)}</b>${R.conf?` <span class="tag ${R.conf==="niedrig"?"warn":""}">${R.conf==="hoch"?"sicher":R.conf==="niedrig"?"unsicher":"geschätzt"}</span>`:""}</div>`:""}
  ${!ex&&match?`<div class="card stack"><div class="small">Das passt zur vorhandenen Übung <b>${esc(match.n)}</b>.</div>
@@ -75,16 +86,18 @@ function gearForm(){const G=SH.gear,R=G.res||{},ex=G.attach&&EXMAP[G.attach],w=R
  ${mode==="new"?`<label class="f">Name<input id="gN" value="${esc(G.n!=null?G.n:R.name||"")}" placeholder="z. B. Latzug gym80"></label>
   <div class="row"><label class="f grow">Hauptmuskel<select id="gM">${PL.MUSCLES.map(m=>`<option value="${m}" ${(G.m||R.muscle||"back")===m?"selected":""}>${PL.MUSN[m]}</option>`).join("")}</select></label>
    <label class="f" style="width:7em">Wdh.<input id="gR" inputmode="numeric" value="${esc(G.r!=null?G.r:`${R.repMin||8}–${R.repMax||12}`)}"></label></div>
+  <label class="f">Art<select id="gK">${GEAR_KINDS.map(([k,l])=>`<option value="${k}" ${kindNow===k?"selected":""}>${l}</option>`).join("")}</select></label>
   <label class="f">Gerät / Modell<input id="gD" value="${esc(G.d!=null?G.d:R.device||"")}" placeholder="z. B. gym80 3020"></label>
   <label class="f">Einstellung am Gerät<textarea id="gS" rows="2">${esc(G.s!=null?G.s:R.setup||"")}</textarea></label>
   <label class="f">Ausführung (ein Schritt pro Zeile)<textarea id="gH" rows="4">${esc(G.h!=null?G.h:(R.steps||[]).join("\n"))}</textarea></label>
   <label class="f">Häufige Fehler (einer pro Zeile)<textarea id="gF" rows="2">${esc(G.f!=null?G.f:(R.mistakes||[]).join("\n"))}</textarea></label>`:""}
- <div class="card stack"><div class="lbl acc">Gewichtsstufen</div>
-  ${w.visible===false&&R.name?`<div class="status">Die Zahlen auf dem Gewichtsblock waren nicht lesbar. Trag sie ein oder fotografiere den Block noch einmal näher.</div>`:""}
+ ${W?`<div class="card stack"><div class="lbl acc">${W.title}</div>
+  ${G.imgs[1]&&w.visible===false&&R.name?`<div class="status">Die Zahlen auf dem Gewichtsblock waren nicht lesbar. Trag sie ein, fotografiere den Block näher oder lass das Feld leer.</div>`:""}
   ${w.unit==="lbs"&&w.steps.length?`<div class="small muted">Der Block ist in Pfund beschriftet; umgerechnet in kg.</div>`:""}
-  <label class="f">Alle Stufen in kg<textarea id="gW" rows="3" placeholder="z. B. 5 10 15 20 … (leer lassen: feste Schritte)">${esc(stackTxt)}</textarea></label>
-  <label class="f">Zusatzgewicht (optional, z. B. 2,5)<input id="gA" inputmode="decimal" autocomplete="off" value="${esc(addTxt)}" placeholder="–"></label>
-  ${w.note?`<div class="small muted">${esc(w.note)}</div>`:""}</div>
+  <label class="f">${W.label}<textarea id="gW" rows="2" placeholder="${W.ph}">${esc(stackTxt)}</textarea></label>
+  ${W.addons?`<label class="f">Zusatzgewicht (optional, z. B. 2,5)<input id="gA" inputmode="decimal" autocomplete="off" value="${esc(addTxt)}" placeholder="–"></label>`:""}
+  <div class="small muted">${W.empty}</div>
+  ${w.note?`<div class="small muted">${esc(w.note)}</div>`:""}</div>`:""}
  ${mode!=="attach"&&days.length?`<div class="card stack"><div class="lbl acc">In den Trainingsplan</div>
   <select id="gDay"><option value="-1">Nur speichern (Übungsbibliothek)</option>${days.map((d,i)=>`<option value="${i}" ${i===di?"selected":""}>${esc(d.name)}</option>`).join("")}</select>
   ${di>=0&&days[di]?`<select id="gRep"><option value="-1">zusätzlich</option>${days[di].items.map((it,k)=>`<option value="${k}" ${(G.rep!=null?G.rep===k:match&&it.ex===match.id)?"selected":""}>statt ${esc((EXMAP[it.ex]||{}).n||it.ex)}</option>`).join("")}</select>`:""}
@@ -92,7 +105,7 @@ function gearForm(){const G=SH.gear,R=G.res||{},ex=G.attach&&EXMAP[G.attach],w=R
  <button class="btn primary block" data-act="gearSave">Speichern</button><div id="gearStat"></div>`}
 /* Formularwerte vor einem Neuzeichnen sichern */
 function gearKeep(){const G=SH&&SH.gear;if(!G)return;const v=id=>{const e=$("#"+id);return e?e.value:null};
- [["info","gInfo"],["n","gN"],["m","gM"],["r","gR"],["d","gD"],["s","gS"],["h","gH"],["f","gF"],["stackTxt","gW"],["addTxt","gA"]].forEach(([k,id])=>{const x=v(id);if(x!=null)G[k]=x});
+ [["info","gInfo"],["k","gK"],["n","gN"],["m","gM"],["r","gR"],["d","gD"],["s","gS"],["h","gH"],["f","gF"],["stackTxt","gW"],["addTxt","gA"]].forEach(([k,id])=>{const x=v(id);if(x!=null)G[k]=x});
  const d=v("gDay");if(d!=null)G.day=+d;const r=v("gRep");if(r!=null)G.rep=+r}
 async function gearPick(file,i){const G=SH&&SH.gear;if(!G||!file)return;
  try{const big=await downscale(file,1600),ai=await downscale(file,1024),sm=await downscale(file,220);
@@ -111,12 +124,12 @@ async function gearSend(app){const G=SH.gear,txt=AI.promptChatMachine(gearLists(
  if(files.length&&navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files,text:txt,title:"Trainingsgerät analysieren"});if(st)st.innerHTML=`<div class="status">Gesendet. Wenn ${AIAPPS[app].name} geantwortet hat: Datenblock kopieren und hier bei Schritt 2 einfügen.</div>`;return}catch(e){if(e&&e.name==="AbortError")return}}
  if(st)st.innerHTML=`<div class="status">Auftrag kopiert. In ${AIAPPS[app].name} die Fotos mit + anhängen, Auftrag einfügen und senden.</div>`;openAiApp(app)}
 async function gearSave(){gearKeep();const G=SH.gear,R=G.res||{};const mode=G.mode||(G.attach?"attach":"new");
- const steps=parseStack(G.stackTxt),adds=parseStack(G.addTxt);const stack=steps.length?PL.stackFrom(steps,adds,"kg"):null;
+ const steps=(G.k||R.kind)==="bw"&&mode==="new"?[]:parseStack(G.stackTxt),adds=parseStack(G.addTxt);const stack=steps.length?PL.stackFrom(steps,adds,"kg"):null;
  let id=mode==="attach"?G.attach:mode==="match"?R.matches:null;
  if(mode==="new"){const n=(G.n||"").trim();if(!n){toast("Bitte einen Namen eintragen.");return}
   const rr=String(G.r||"").match(/(\d+)\D+(\d+)/),rmin=rr?+rr[1]:(parseInt(G.r)||R.repMin||8),rmax=rr?Math.max(+rr[2],rmin):Math.max(rmin,R.repMax||12);
   id="cx_"+uid();M.custom=M.custom||[];
-  M.custom.push({id,n:n.slice(0,60),m:G.m||R.muscle||"back",s:R.muscle===(G.m||R.muscle)?R.secondary||{}:{},pat:R.pattern||"custom",kind:R.kind||"m",c:R.compound?1:0,
+  M.custom.push({id,n:n.slice(0,60),m:G.m||R.muscle||"back",s:R.muscle===(G.m||R.muscle)?R.secondary||{}:{},pat:R.pattern||"custom",kind:G.k||R.kind||"m",c:R.compound?1:0,
    rep:[rmin,rmax],device:(G.d||"").trim(),setup:(G.s||"").trim(),how:String(G.h||"").split("\n").map(x=>x.trim()).filter(Boolean),mistakes:String(G.f||"").split("\n").map(x=>x.trim()).filter(Boolean),eq:R.equipment||null,created:today()})}
  if(!id){toast("Keine Übung gewählt.");return}
  const st=$("#gearStat");if(st)st.innerHTML=`<div class="status">Speichere …</div>`;
