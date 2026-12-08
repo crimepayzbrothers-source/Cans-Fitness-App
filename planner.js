@@ -750,21 +750,32 @@ function mergeData(local, inc) {
    geschätzte Maximum aus Gewicht, Wiederholungen und RIR (Epley). Die nächsten Sätze zielen auf das obere Ende
    des Bereichs mit dem geplanten RIR, gerundet auf den Gewichtsschritt des Geräts, höchstens ±10 % auf einmal.
    Rückgabe null = Gewicht passt. */
+/* Gewicht der Folgesätze nach einem Arbeitssatz. Aus Gewicht, Wdh. und RIR wird das Maximum geschätzt (Epley mit RIR)
+   und daraus das Gewicht, bei dem dieselben Wiederholungen (in den Zielbereich geklemmt) mit dem geplanten RIR gelingen.
+   Angepasst wird, wenn die Wdh. aus dem Zielbereich fallen oder der RIR um 2+ vom Ziel abweicht (am Bereichsrand schon ab 1).
+   Kleinere Abweichungen ändern nur das Wiederholungsziel (nextSetReps). Höchstens ±10 % pro Schritt, mindestens eine Stufe. */
 function nextSetKg(exId, target, set, level) {
   const ex = EXMAP[exId]; if (!ex || ex.kind === "bw" || isCardio(exId) || !set || set.type === "warm" || set.type === "drop") return null;
   const tg = target || {repMin: 8, repMax: 12, rir: 2}, kg = +set.kg || 0, reps = +set.reps || 0; if (!kg || !reps) return null;
-  const rir = set.rir == null ? tg.rir : set.rir, step = stepFor(ex, level) || 2.5;
+  const tRir = tg.rir == null ? 2 : tg.rir, rir = set.rir == null ? tRir : +set.rir, dev = rir - tRir;
   const max1 = kg * (1 + (reps + rir) / 30), G = wgrid(ex, level), fl = G.floor;
-  const easy = reps > tg.repMax || (reps >= tg.repMax && rir >= tg.rir + 2);
-  const hard = reps < tg.repMin || (rir < tg.rir - 1 && reps <= tg.repMin);
-  let to = null, why = "";
-  if (easy) {
-    const t = Math.min(fl(max1 / (1 + (tg.repMax + tg.rir) / 30)), fl(kg * 1.10));
-    if (t > kg && t >= G.up(kg)) { to = t; why = `${reps} Wdh.${set.rir != null ? ` mit RIR ${rir}` : ""} liegen über dem Ziel ${tg.repMin}–${tg.repMax} (RIR ${tg.rir})`; }
-  } else if (hard) {
-    const t = Math.max(fl(max1 / (1 + (tg.repMin + tg.rir) / 30)), fl(kg * 0.90));
-    if (t < kg && t <= G.down(kg) && t > 0) { to = t; why = `${reps} Wdh.${set.rir != null ? ` mit RIR ${rir}` : ""} liegen unter dem Ziel ${tg.repMin}–${tg.repMax} (RIR ${tg.rir})`; }
+  const goal = Math.max(tg.repMin, Math.min(tg.repMax, reps)), ideal = max1 / (1 + (goal + tRir) / 30);
+  const easy = reps > tg.repMax || dev >= 2 || (reps >= tg.repMax && dev >= 1);
+  const hard = reps < tg.repMin || dev <= -2 || (reps <= tg.repMin && dev <= -1);
+  const rirTxt = set.rir != null && dev !== 0 ? `RIR ${rir} statt ${tRir}` : "";
+  const repTxt = reps > tg.repMax || reps < tg.repMin ? `${reps} Wdh. statt ${tg.repMin}–${tg.repMax}` : `${reps} Wdh.`;
+  const why = [repTxt, rirTxt].filter(Boolean).join(" mit ");
+  let to = null;
+  const repsAt = w => 30 * (max1 / w - 1) - tRir; // mögliche Wdh. bei Gewicht w mit Ziel-RIR
+  if (easy && !hard && ideal < G.up(kg) - 1e-9) { const u = G.up(kg); if (u > kg && repsAt(u) >= tg.repMin - 1e-9 && repsAt(kg) > tg.repMax - 1e-9) to = u; }
+  else if (hard && !easy && ideal > G.down(kg) + 1e-9) { const d = G.down(kg); if (d > 0 && d < kg && repsAt(kg) < tg.repMin - 1e-9 && repsAt(d) <= tg.repMax + 1e-9) to = d; }
+  else if (easy && !hard && ideal >= G.up(kg) - 1e-9) to = Math.min(fl(ideal), Math.max(G.up(kg), fl(kg * 1.10)));
+  else if (hard && !easy && ideal <= G.down(kg) + 1e-9) { to = Math.max(G.near(Math.min(ideal, G.down(kg))), fl(kg * 0.90)); if (to >= kg || to <= 0) to = null; }
+  else if (easy && hard) { // z. B. viele Wdh. bei RIR 0: nur nach dem geschätzten Maximum
+    if (ideal >= G.up(kg) - 1e-9) to = Math.min(fl(ideal), Math.max(G.up(kg), fl(kg * 1.10)));
+    else if (ideal <= G.down(kg) + 1e-9) { to = Math.max(G.near(Math.min(ideal, G.down(kg))), fl(kg * 0.90)); if (to >= kg || to <= 0) to = null; }
   }
+  if (to != null && Math.abs(to - kg) < 1e-9) to = null;
   return to == null ? null : {kg: Math.round(to * 100) / 100, why, max: Math.round(max1 * 10) / 10};
 }
 
