@@ -492,3 +492,5 @@ select.kgsel{width:100%;min-width:0;text-align:center;font-variant-numeric:tabul
 /* Textfelder ohne type-Attribut in Formularen (Name, Gerät …) wie die übrigen Felder */
 label.f>input:not([type]){width:100%;border:1px solid var(--edge);background:var(--bg2);color:var(--ink);border-radius:10px;padding:10px 12px;min-height:44px}
 [data-theme="light"] label.f>input:not([type]){background:var(--surface);border-color:var(--line)}
+.setcntrow{align-items:center;padding-top:8px;gap:10px}
+.stepper.sm button{width:36px;height:36px;font-size:18px}.stepper.sm .v{min-width:28px;font-size:18px}

@@ -200,7 +200,7 @@ function vTrain(){
  return`<div class="section">
  <div class="row"><div class="grow"><h2>${esc(A.dayName)}</h2><div class="small muted"><span id="elapsed">${mins}</span> min · ${A.exercises.reduce((s,e)=>s+e.sets.filter(x=>x.done&&x.type!=="warm").length,0)} Sätze erledigt${A.deload?" · Deload":""}</div></div><button class="iconbtn" data-act="setVoice" aria-label="Satz sprechen" title="Satz sprechen">${micIcon(20)}</button><button class="btn ghost" data-act="focus">Fokus</button><button class="btn primary" data-act="finish">Fertig</button></div>
  ${A.exercises.map((e,ei)=>{const ex=EXMAP[e.ex];const L=lastSets(e.ex,A.id);const tg=e.target;const rc=e.rec;const si0=ssInfo(A,ei);return`<div class="card wex ${si0?"ssg":""}" data-ei="${ei}">${si0?`<div class="sslbl">Supersatz ${esc(si0.g)} · ${si0.pos+1}/${si0.idx.length}${si0.pos<si0.idx.length-1?" · ohne Pause weiter":" · danach Pause"}</div>`:""}
-  <div class="row">${exMini(ex,1)}<div class="grow"><h3><button data-act="exInfo" data-id="${e.ex}">${esc(ex?ex.n:e.ex)} ⓘ</button></h3><div class="small muted">${tg?`Ziel ${schemeTxt(tg)} · RIR ${tg.rir} · Pause ${restTxt(tg.rest)}`:"Freie Übung"}</div>${deviceLine(e.ex)}</div><button class="iconbtn" data-act="exMenu" data-ei="${ei}" aria-label="Optionen">⋯</button></div>
+  <div class="row">${exMini(ex,1)}<div class="grow"><h3><button data-act="exInfo" data-id="${e.ex}">${esc(ex?ex.n:e.ex)} ⓘ</button></h3><div class="small muted">${tg?`Ziel ${schemeTxt(Object.assign({},tg,{sets:e.sets.filter(x=>x.type!=="warm").length||tg.sets}))} · RIR ${tg.rir} · Pause ${restTxt(tg.rest)}`:"Freie Übung"}</div>${deviceLine(e.ex)}</div><button class="iconbtn" data-act="exMenu" data-ei="${ei}" aria-label="Optionen">⋯</button></div>
   ${L?`<div class="small muted">Letztes Mal (${dayLabel(L.date)}): <span class="num" style="color:var(--ink)">${setsTxt(L.sets)}</span></div>`:""}
   ${rc?`<div class="hint ${rc.kind==="up"||rc.kind==="reps"?"up":""}">${esc(rc.text)}</div>`:""}
   ${rc&&rc.stall?`<div class="hint">${esc(rc.stall)}</div>`:""}
@@ -208,7 +208,7 @@ function vTrain(){
   ${warmBlock(A,ei)}
   ${e.sets.map((s,si)=>setRow(ei,si,s,s.goal!=null&&!s.done?s.goal:rc&&rc.reps)).join("")}
   ${ei===0&&e.sets.length&&!swipeKnown()?`<div class="small muted swipehint">Tipp: Satz nach links wischen zum Löschen.</div>`:""}
-  <div class="row"><button class="addline grow" data-act="addSet" data-ei="${ei}">＋ Satz</button>${e.sets.some(x=>!x.done)?`<button class="iconbtn" data-act="setVoice" data-ei="${ei}" aria-label="Satz sprechen">${micIcon(18)}</button><button class="btn sm primary" data-act="focus" data-ei="${ei}">Satz starten</button>`:""}</div></div>`}).join("")}
+  <div class="row setcntrow"><div class="grow row" style="gap:10px;align-items:center"><span class="small muted">Sätze</span><div class="stepper sm"><button data-act="setCnt" data-ei="${ei}" data-n="-1" aria-label="Einen Satz weniger">−</button><span class="v num">${e.sets.filter(x=>x.type!=="warm").length}</span><button data-act="setCnt" data-ei="${ei}" data-n="1" aria-label="Einen Satz mehr">+</button></div></div>${e.sets.some(x=>!x.done)?`<button class="iconbtn" data-act="setVoice" data-ei="${ei}" aria-label="Satz sprechen">${micIcon(18)}</button><button class="btn sm primary" data-act="focus" data-ei="${ei}">Satz starten</button>`:""}</div></div>`}).join("")}
  ${A.exercises.length>1?`<button class="btn ghost block" data-act="wSortOn">↕ Reihenfolge ändern</button>`:""}
  <button class="btn ghost block" data-act="addWEx">＋ Übung hinzufügen</button>
  <div class="row"><button class="btn ghost grow" data-act="gearTrain">${camIcon(18)} Per Gerätefoto</button><button class="btn ghost grow" data-act="gearTrain" data-text="1">${penIcon(18)} Beschreiben</button></div>
@@ -367,3 +367,14 @@ function insertWEx(A,entry){entry.added=true;const cur=currentWEx(A);let pos;
  A.exercises.splice(pos,0,entry);return pos}
 function insertMsg(A,at){const prev=at>0&&A.exercises[at-1];return at===A.exercises.length-1&&currentWEx(A)<0?"am Ende hinzugefügt":prev?`nach ${(EXMAP[prev.ex]||{}).n||"der aktuellen Übung"} eingefügt`:"hinzugefügt"}
 function scrollToWEx(at){setTimeout(()=>{const c=document.querySelector(`.wex[data-ei="${at}"]`);if(c)c.scrollIntoView({behavior:"smooth",block:"start"})},120)}
+/* Satzzahl einer Übung im laufenden Training ändern (+ hängt einen Satz an, − entfernt den letzten offenen Arbeitssatz) */
+function setCount(ei,n){const A=M.active,e=A&&A.exercises[ei];if(!e)return;const work=e.sets.filter(x=>x.type!=="warm");
+ const lastDone=()=>{let k=-1;e.sets.forEach((x,i)=>{if(x.done&&x.type!=="warm"&&x.type!=="drop")k=i});return k};
+ if(n>0){const ref=[...e.sets].reverse().find(x=>x.type!=="warm"&&x.type!=="drop")||e.sets[e.sets.length-1];
+  e.sets.push({kg:ref?ref.kg:null,reps:null,rir:e.target&&e.target.rir!=null?e.target.rir:null,done:false});}
+ else{if(work.length<=1){toast("Mindestens ein Satz. Die ganze Übung entfernst du über das Menü (⋯).");return}
+  let k=-1;e.sets.forEach((x,i)=>{if(!x.done&&x.type!=="warm")k=i});
+  if(k<0){toast("Alle Sätze sind erledigt. Einen erledigten Satz löschst du per Wischen nach links.");return}
+  e.sets.splice(k,1)}
+ const d=lastDone();if(d>=0)adjustFollowing(ei,d);else delete e.adj;
+ persist("main");render()}
