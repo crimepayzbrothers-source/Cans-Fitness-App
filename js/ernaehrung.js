@@ -219,8 +219,8 @@ function aiRow(it,i){return`<div class="card airow ${it.on?"":"off"}" data-i="${
    Android: Intent-Link mit Paketname öffnet direkt die installierte App (ohne Rückfall auf die Webseite, damit die
    Fitness-App nicht verlassen wird; ist die App nicht installiert, öffnet Android den Play Store).
    Computer und iPhone/iPad im Browser: normaler Link.
-   iPhone/iPad als Home-Bildschirm-App: über das Teilen-Menü – ein Link würde iOS in einem Browser-Fenster über der App
-   öffnen, das nach dem Sprung in die ChatGPT-/Gemini-App leer (weiß) zurückbleibt. */
+   iPhone/iPad als Home-Bildschirm-App: ebenfalls direkt (Wunsch des Nutzers 28.12.2026, ein Tipp weniger als das
+   Teilen-Menü); iOS lässt dabei ein leeres Fenster über der App zurück – Hinweis, es mit ✕ zu schließen. */
 const AIAPPS={
  chatgpt:{name:"ChatGPT",pkg:"com.openai.chatgpt",host:"chatgpt.com",path:"/",web:"https://chatgpt.com/"},
  gemini:{name:"Gemini",pkg:"com.google.android.apps.bard",host:"gemini.google.com",path:"/app",web:"https://gemini.google.com/app"}};
@@ -230,7 +230,7 @@ const isIosApp=()=>{const ua=navigator.userAgent||"";return(/iPhone|iPad|iPod/i.
 let aiLastText="";
 function openAiApp(k,text){const u=aiAppUrl(k);try{localStorage.setItem("et-ai-app",k)}catch(e){}
  if(text)aiLastText=text;
- if(isIosApp()&&navigator.share&&aiLastText){navigator.share({text:aiLastText}).then(()=>toast(`In ${AIAPPS[k].name} senden – fehlt der Text, einfach einfügen (ist kopiert)`)).catch(e=>{if(!e||e.name!=="AbortError")toast(`Teilen nicht möglich – Auftrag ist kopiert: ${AIAPPS[k].name} öffnen und einfügen`)});return}
+ if(isIosApp())setTimeout(()=>toast("Zurück hier: weißes Fenster oben mit ✕ schließen"),600);
  if(isAndroid()){const a=document.createElement("a");a.href=u;a.rel="noopener";document.body.appendChild(a);a.click();a.remove()}
  else window.open(u,"_blank","noopener")}
 function aiAppPref(){try{return localStorage.getItem("et-ai-app")==="gemini"?"gemini":"chatgpt"}catch(e){return"chatgpt"}}
