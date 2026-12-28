@@ -155,7 +155,7 @@ async function gearSend(app){const G=SH.gear,txt=AI.promptChatMachine(Object.ass
  try{navigator.clipboard&&navigator.clipboard.writeText(txt).catch(()=>{})}catch(e){}
  const st=$("#brStat");try{localStorage.setItem("et-ai-app",app)}catch(e){}
  if(files.length&&navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files,text:txt,title:"Trainingsgerät analysieren"});if(st)st.innerHTML=`<div class="status">Gesendet. Wenn ${AIAPPS[app].name} geantwortet hat: Datenblock kopieren und hier bei Schritt 2 einfügen.</div>`;return}catch(e){if(e&&e.name==="AbortError")return}}
- if(st)st.innerHTML=`<div class="status">Auftrag kopiert. In ${AIAPPS[app].name} ${files.length?"die Fotos mit + anhängen, ":""}lange ins Textfeld tippen → Einfügen → senden.</div>`;openAiApp(app)}
+ if(st)st.innerHTML=`<div class="status">Auftrag kopiert. In ${AIAPPS[app].name} ${files.length?"die Fotos mit + anhängen, ":""}lange ins Textfeld tippen → Einfügen → senden.</div>`;openAiApp(app,txt)}
 async function gearSave(){gearKeep();const G=SH.gear,R=G.res||{};const mode=G.mode||(G.attach?"attach":"new");
  const steps=(G.k||R.kind)==="bw"&&mode==="new"?[]:parseStack(G.stackTxt),adds=parseStack(G.addTxt);const stack=steps.length?PL.stackFrom(steps,adds,"kg"):null;
  let id=mode==="attach"?G.attach:mode==="match"?R.matches:null;
