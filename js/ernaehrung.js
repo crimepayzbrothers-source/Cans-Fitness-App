@@ -219,8 +219,9 @@ function aiRow(it,i){return`<div class="card airow ${it.on?"":"off"}" data-i="${
    Android: Intent-Link mit Paketname öffnet direkt die installierte App (ohne Rückfall auf die Webseite, damit die
    Fitness-App nicht verlassen wird; ist die App nicht installiert, öffnet Android den Play Store).
    Computer und iPhone/iPad im Browser: normaler Link.
-   iPhone/iPad als Home-Bildschirm-App: ebenfalls direkt (Wunsch des Nutzers 28.12.2026, ein Tipp weniger als das
-   Teilen-Menü); iOS lässt dabei ein leeres Fenster über der App zurück – Hinweis, es mit ✕ zu schließen. */
+   iPhone/iPad als Home-Bildschirm-App: Ein https-Link öffnet dort ein Browser-Fenster über der App, das nach dem Sprung
+   in die App weiß bleibt und sich nicht schließen lässt. ChatGPT daher über die eigene Adresse der App (chatgpt://,
+   direkt, mit Auftrag); für Gemini ist keine solche Adresse belegt – dort das Teilen-Menü. */
 const AIAPPS={
  chatgpt:{name:"ChatGPT",pkg:"com.openai.chatgpt",host:"chatgpt.com",path:"/",web:"https://chatgpt.com/"},
  gemini:{name:"Gemini",pkg:"com.google.android.apps.bard",host:"gemini.google.com",path:"/app",web:"https://gemini.google.com/app"}};
@@ -228,9 +229,15 @@ const isAndroid=()=>/Android/i.test(navigator.userAgent||"");
 function aiAppUrl(k){const a=AIAPPS[k];return isAndroid()?`intent://${a.host}${a.path}#Intent;scheme=https;package=${a.pkg};end`:a.web}
 const isIosApp=()=>{const ua=navigator.userAgent||"";return(/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1))&&(navigator.standalone===true||!!(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches))};
 let aiLastText="";
+/* fn nur, wenn iOS nicht in die andere App gewechselt ist (die Uhr ruht während des Wechsels) */
+function nochHier(fn,ms){let weg=false;const m=()=>{if(document.hidden)weg=true};document.addEventListener("visibilitychange",m);
+ setTimeout(()=>{document.removeEventListener("visibilitychange",m);if(!weg&&!document.hidden)fn()},ms||2500)}
 function openAiApp(k,text){const u=aiAppUrl(k);try{localStorage.setItem("et-ai-app",k)}catch(e){}
  if(text)aiLastText=text;
- if(isIosApp())setTimeout(()=>toast("Zurück hier: weißes Fenster oben mit ✕ schließen"),600);
+ if(isIosApp()){
+  if(k==="chatgpt"){const q=aiLastText&&aiLastText.length<=6000?"?q="+encodeURIComponent(aiLastText):"";location.href="chatgpt://chat.openai.com/"+q;
+   nochHier(()=>toast("ChatGPT nicht geöffnet? Auftrag ist kopiert – ChatGPT-App öffnen und einfügen"));return}
+  if(navigator.share&&aiLastText){navigator.share({text:aiLastText}).catch(e=>{if(!e||e.name!=="AbortError")toast(`Teilen nicht möglich – Auftrag ist kopiert: ${AIAPPS[k].name} öffnen und einfügen`)});return}}
  if(isAndroid()){const a=document.createElement("a");a.href=u;a.rel="noopener";document.body.appendChild(a);a.click();a.remove()}
  else window.open(u,"_blank","noopener")}
 function aiAppPref(){try{return localStorage.getItem("et-ai-app")==="gemini"?"gemini":"chatgpt"}catch(e){return"chatgpt"}}
