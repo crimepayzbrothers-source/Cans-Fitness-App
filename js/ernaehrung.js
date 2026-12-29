@@ -235,7 +235,7 @@ function nochHier(fn,ms){let weg=false;const m=()=>{if(document.hidden)weg=true}
 function openAiApp(k,text){const u=aiAppUrl(k);try{localStorage.setItem("et-ai-app",k)}catch(e){}
  if(text)aiLastText=text;
  if(isIosApp()){
-  if(k==="chatgpt"){const q=aiLastText&&aiLastText.length<=6000?"?q="+encodeURIComponent(aiLastText):"";location.href="chatgpt://chat.openai.com/"+q;
+  if(k==="chatgpt"){const q=aiLastText&&aiLastText.length<=6000?"?q="+encodeURIComponent(aiLastText):"";location.href="chatgpt://chatgpt.com/"+q;
    nochHier(()=>toast("ChatGPT nicht geöffnet? Auftrag ist kopiert – ChatGPT-App öffnen und einfügen"));return}
   if(navigator.share&&aiLastText){navigator.share({text:aiLastText}).catch(e=>{if(!e||e.name!=="AbortError")toast(`Teilen nicht möglich – Auftrag ist kopiert: ${AIAPPS[k].name} öffnen und einfügen`)});return}}
  if(isAndroid()){const a=document.createElement("a");a.href=u;a.rel="noopener";document.body.appendChild(a);a.click();a.remove()}
